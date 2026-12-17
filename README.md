@@ -52,7 +52,7 @@ useful for editing one person's page while working on the other's machine.
 
 ## The sky penthouse
 
-Both owners enter the same original, sparse penthouse and city view. The owner (from `?as=` or the hostname) sets the monitor nameplate, the screen placeholder and the desktop shown on the computer; everything else is shared. The earlier classic Macintosh room was retired on 2026-11-07.
+Both owners enter the same original, sparse penthouse and city view. The owner (from `?as=` or the hostname) sets the monitor nameplate, the screen placeholder, the records and who is listed first on the computer's login; the desktop itself is shared, and either person can sign in on either domain. The earlier classic Macintosh room was retired on 2026-11-07.
 
 Run from the repository root:
 
@@ -71,13 +71,27 @@ Open http://localhost:8000/?as=leon or http://localhost:8000/?as=ivan. No build 
 - Motion can be paused; reduced-motion preferences are respected.
 - Plain desktop fallback: `?scene=desktop` (with `?as=` for either owner).
 
+### Things to do in the room
+
+`shared/penthouse-extras.js` adds the playful layer, and `shared/penthouse-audio.js` synthesizes all of the sound with Web Audio (no audio files). Every control is a keycap in the HUD and has a shortcut; `?` opens the full keymap.
+
+- **Fogged glass (W):** condensation sits low on the panes. In wipe mode, dragging on the glass clears a trail, and the rain fogs it again over about 25 seconds. The glass shader samples a wipe mask that unrolls the three glass walls into one strip.
+- **Whale (H, click):** the hologram turns toward the penthouse, rises and brightens for about seven seconds, with a low synthesized call. H again lets go of the view.
+- **Traffic (F, P, click):** clicking a spinner, or F, follows it for a few seconds. P speeds up the near pursuit lane together, so spacing holds, and plays a distant siren; P again calls it off at once. The view only tracks targets it can see through the glass (a ray test against the room plus the look limits) and holds the last clear point otherwise, so it never parks on a wall or column.
+- **Desk keyboard:** each keycap carries its index in a vertex attribute, and the keys the visitor presses sink on the 3D keyboard, with a soft click.
+- **Records (M, ↵, , / .):** the turntable plays the domain owner's Now Playing tracks (from that owner's profile, whoever signs in on the computer) through Spotify's embed, which is loaded only when the visitor opens the deck. The record label shows the current track, and the room sound ducks while it plays.
+- **Sound (S):** rain on the glass, droplets, a low city hum, passing spinners and thunder that follows the lightning. Nothing plays before the first gesture, the mix is low-passed while on the computer, and the mute choice is remembered (`penthouse-sound`).
+
+The look controller's `focus()` drives the camera turns: any drag, arrow key or preset flight hands control back. With reduced motion the view turns once instead of tracking, and the record does not spin.
+
 ### Performance
 
 - `?perf` shows FPS, frame-time percentiles, draw calls, triangles and the quality tier.
-- Quality starts at the full approved look and steps down one tier after about two seconds of slow frames (p90 above 24 ms on desktop or 45 ms on touch). It never steps back up within a visit. The tiers reduce the floor-reflection size and update rate, then the wet-glass capture and bloom resolution, and finally the pixel ratio. `?quality=0..3` pins a tier for comparison.
+- Quality starts at the full approved look and aims for a steady frame cap (60 fps desktop, 30 fps touch). After a 1.5-second warm-up, one second with the p90 frame interval more than 15% over the cap steps down a tier; frames 40% over skip a tier, because `balanced` alone barely changes GPU fill cost. It never steps back up within a visit. The reached tier is remembered for two weeks per display (`localStorage` key `penthouse-quality-v1`), so return visits start smooth. The tiers reduce the floor-reflection size and update rate, then the wet-glass capture and bloom resolution, and finally the pixel ratio. `?quality=0..3` pins a tier for comparison.
 - On reduced tiers, the floor mirror reuses its previous capture on alternate frames while the camera holds still. It always re-renders while the camera moves, so it never swims.
 - The live desktop is only rasterised while the monitor is large enough to read (or right before you use the computer), and it runs in idle time. The desktop's wandering critters and pop-up notes pause while you're in the room.
 - Hover ray tests run at most once per frame, against the room only.
+- City materials compile without the room's rectangular area lights. Those lights are one-sided and face into the room, so the city receives nothing visible from them (max 1/255 difference measured), and skipping six LTC evaluations per city pixel cut about 4 ms per frame at full quality.
 
 Computer entry uses a continuous camera zoom with the live desktop aligned to the monitor during the handoff. Esc or Back reverses the transition to the saved view; reduced-motion mode skips the camera travel.
 
@@ -208,7 +222,7 @@ The facade check exercises actual shader expressions with Float32 precision pert
 
 ### Arrival display and banner placement
 
-The penthouse opens with a minimal dark loading screen: a small loading label, genuine percentage, thin continuous progress line and desktop shortcut. Progress follows the room download, city assets, traffic and first rendered view; it never advances on a simulated timer. There is no minimum hold time, and reduced-motion mode skips the brief fade. The desktop link remains available during loading or errors. `shared/penthouse-arrival.js` owns this DOM-only display for both owners; the plain-desktop mode skips it. Run `node tests/arrival.cjs` for progress, failure and disposal checks.
+The penthouse opens as an elevator ride: closed brushed-steel doors, floor light passing through the seam, and a late-80s vacuum-fluorescent floor indicator above the loading label, genuine percentage, progress line and desktop shortcut. The floor number, seam brightness and warm spill all follow the same real progress as the percentage (floors 01–87); the indicator reads PH only once the first frame has rendered, then the doors part over the live room. Progress never advances on a simulated timer and there is no minimum hold time: the overlay stops taking input and the room controls appear as soon as the doors start to open. Reduced-motion mode removes the door travel and the passing lights. The desktop link remains available during loading or errors. `shared/penthouse-arrival.js` owns this DOM-only display for both owners; the plain-desktop mode skips it. Run `node tests/arrival.cjs` for progress, failure and disposal checks.
 
 The current tenant-banner layout distributes 73 panels across 18 buildings visible from the starting room camera, with at most six panels on any building and four on the smaller unbranded tower left of KUJIRA. Twenty-six animated panels occupy nearer facades, including scrolling, flipping and pulsing art. All 53 supplied designs remain in the full-quality layout. Banners sit higher on the facades; company logos keep their original assets and positions. Repeated artwork is excluded from the same building, neighboring building footprints within 60 city metres, and nearby positions in the room composition. Each sign has a facade-fitted cabinet and two embedded brackets, combined into the existing architectural instance batch. The atlas and two instanced signage draws are unchanged. See `artwork/signage/README.md` for placement details and `tests/signage-layout.cjs` for visibility and clearance checks.
 

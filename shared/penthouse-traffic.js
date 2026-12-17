@@ -141,11 +141,19 @@
         var attributeOffset=lightIndex*3;
         lightPos.toArray(lightPositions,attributeOffset);forward.toArray(lightDirections,attributeOffset);c.toArray(lightColors,attributeOffset);lightSizes[lightIndex]=size*car.scale;lightStrengths[lightIndex]=strength;lightIndex++;
       }
+      // A visitor can set off the near pursuit: every car on its lane speeds up
+      // together for a while, so spacing (and the no-overtaking rule) holds.
+      var chaseUntil=0,chaseWall=0;
+      function wallNow(){return typeof performance!=='undefined'?performance.now():Date.now();}
       function update(time) {
+        var wall=chaseUntil?wallNow():0,boostDt=chaseWall?Math.min(.1,(wall-chaseWall)/1000):0;chaseWall=wall;
+        var chasing=wall<chaseUntil,ramp=chasing?Math.min(1,(chaseUntil-wall)/1500):0;
         lastTime=time;lightIndex=0;policeIndex=0;
         cars.forEach(function(car,index){
-          var r=routes[car.route],u=wrap(car.phase+time*car.speed/r.length);
-          r.curve.getPointAt(u,pos);
+          var r=routes[car.route];
+          if(chasing&&car.route===0)car.boost=wrap((car.boost||0)+boostDt*car.speed*1.6*ramp/r.length);
+          var u=wrap(car.phase+(car.boost||0)+time*car.speed/r.length);
+          r.curve.getPointAt(u,pos);(car.at||(car.at=new T.Vector3())).copy(pos);
           // Orient over the vehicle's physical wheelbase, rather than an almost
           // infinitesimal spline tangent that can twitch at a clearance shoulder.
           r.curve.getPointAt(wrap(u-2.4/r.length),headingBack);r.curve.getPointAt(wrap(u+2.4/r.length),headingFront);
@@ -200,7 +208,11 @@
         modelLoaded=true;update(lastTime);
       }
       update(0);
-      return {group:group,update:update,setModel:setModel,getLightSources:function(){return leadLights;},getStats:function(){return{flyingCars:count,blenderCarLoaded:modelLoaded,curvedRoutes:routes.length,policeChases:2,vehicleLampCapacity:lightCount,activeVehicleLamps:lightIndex};},
+      return {group:group,update:update,setModel:setModel,
+        // Car positions in this group's space, for screen-space picking.
+        getCars:function(){return cars.map(function(car,index){return {index:index,police:car.police,route:car.route,position:car.at};});},
+        chase:function(seconds){var now=wallNow();if(seconds!=null&&seconds<=0){if(chaseUntil>now+500)chaseUntil=now+500;return 0;}chaseWall=now;chaseUntil=now+(seconds||9)*1000;return 1;},
+        chasing:function(){return wallNow()<chaseUntil;},getLightSources:function(){return leadLights;},getStats:function(){return{flyingCars:count,blenderCarLoaded:modelLoaded,curvedRoutes:routes.length,policeChases:2,vehicleLampCapacity:lightCount,activeVehicleLamps:lightIndex};},
         dispose:function(){geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});group.clear();}};
     }
   };

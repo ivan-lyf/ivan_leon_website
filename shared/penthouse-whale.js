@@ -10,7 +10,7 @@
       var animal = new T.Group(); group.add(animal);
       var geometries = [], materials = [], loaded = false, disposed = false, time = 0;
       var axisVector = new T.Vector3();
-      var uniforms = { uTime:{value:0}, uGain:{value:1}, uLayer:{value:0} };
+      var uniforms = { uTime:{value:0}, uGain:{value:1}, uLayer:{value:0}, uBoost:{value:1} };
       var state = {position:[-3,9,-108],axis:[1,0,0],color:[.035,.43,.72],radius:32,halfLength:12,intensity:.6};
       var vertex = [
         'uniform float uTime; varying vec3 vBody; varying vec3 vNormal; varying vec3 vView;',
@@ -25,7 +25,7 @@
         ' vView=-mv.xyz;vNormal=normalize(normalMatrix*normal);gl_Position=projectionMatrix*mv;}'
       ].join('\n');
       var fragment = [
-        'uniform float uTime,uGain,uLayer;varying vec3 vBody,vNormal,vView;',
+        'uniform float uTime,uGain,uLayer,uBoost;varying vec3 vBody,vNormal,vView;',
         'float hash(vec3 p){return fract(sin(dot(p,vec3(27.17,91.73,43.57)))*43758.5453);}',
         'void main(){',
         // Rounded normalized vectors can have a dot product slightly above one.
@@ -52,12 +52,12 @@
         ' float optical=exp(-length(vView)*.00060);',
         ' float thin=1.-.24*clamp((abs(vBody.z)-2.)/5.,0.,1.)-.18*clamp((-vBody.x-7.)/7.,0.,1.);',
         ' float opacity=signal*thin*(uLayer>.5?.10:1.);',
-        ' vec3 energy=tint*(.63+volume*.85+rim*.95+stripe*.25+broad*.10)*uGain;',
+        ' vec3 energy=tint*(.63+volume*.85+rim*.95+stripe*.25+broad*.10)*uGain*uBoost;',
         ' gl_FragColor=vec4(energy,opacity*optical);',
         '}'
       ].join('\n');
       function shader(layer,gain){
-        var m = new T.ShaderMaterial({uniforms:{uTime:uniforms.uTime,uGain:{value:gain},uLayer:{value:layer}},vertexShader:vertex,fragmentShader:fragment,
+        var m = new T.ShaderMaterial({uniforms:{uTime:uniforms.uTime,uGain:{value:gain},uLayer:{value:layer},uBoost:uniforms.uBoost},vertexShader:vertex,fragmentShader:fragment,
           transparent:true,depthWrite:false,depthTest:true,side:T.DoubleSide,blending:T.AdditiveBlending,extensions:{derivatives:true}});
         m.name=layer?'Projection | Inner depth layer':'Projection | Fixed scan strata';materials.push(m);return m;
       }
@@ -111,18 +111,36 @@
         vertexShader:vertex.replace('uniform float uTime;','attribute float aSeed; varying float vSeed; uniform float uTime;').replace('vBody=position;','vSeed=aSeed;vBody=position;').replace('vec3 p=swim(position);','vec3 p=swim(position+vec3(sin(uTime*.17+aSeed*14.)*.055,cos(uTime*.20+aSeed*9.)*.07,sin(uTime*.11+aSeed*23.)*.045));').replace('gl_Position=projectionMatrix*mv;','gl_Position=projectionMatrix*mv;gl_PointSize=clamp(140./max(20.,-mv.z)*(1.+aSeed),.65,2.2);'),
         fragmentShader:'varying float vSeed;uniform float uTime;void main(){float r=length(gl_PointCoord-.5);float a=(1.-smoothstep(.10,.5,r))*(.12+.16*sin(uTime*.35+vSeed*31.));gl_FragColor=vec4(.10,.61,1.,a);}'
       });materials.push(pm);var points=new T.Points(pg,pm);points.name='Projection | Suspended internal interference';points.frustumCulled=false;points.renderOrder=3;animal.add(points);
+      // A visitor can hail the whale: for a few seconds it turns its head toward
+      // the penthouse, rises a little and its projection brightens. Wall-clock
+      // driven so it still answers while the motion clock is paused.
+      var reactStart=-1,REACT_S=7;
+      function reaction(){
+        if(reactStart<0)return 0;var s=(performance.now()-reactStart)/1000;
+        if(s>=REACT_S){reactStart=-1;return 0;}
+        var rise=Math.min(1,s/1.4),fall=Math.min(1,(REACT_S-s)/2.2);var k=Math.min(rise,fall);return k*k*(3-2*k);
+      }
       function update(t){
         time=Number.isFinite(t)?t:0;uniforms.uTime.value=time;
         var a=time*.022,px=-3+43*Math.sin(a),pz=-84-24*Math.cos(a),py=9+2.1*Math.sin(a+.2)-2.1*Math.sin(.2);
         var dx=43*Math.cos(a),dz=24*Math.sin(a),yaw=Math.atan2(-dz,dx);
-        animal.position.set(px,py,pz);animal.rotation.set(.40+.06*Math.sin(a),yaw-.28,.04+.035*Math.sin(a*2));
+        var r=reaction();
+        if(r>0){
+          // Head (+x body axis) toward the room, which sits near the city origin.
+          var toRoom=Math.atan2(pz,-px),delta=Math.atan2(Math.sin(toRoom-yaw),Math.cos(toRoom-yaw));
+          yaw+=delta*r*.85;py+=r*2.4;
+        }
+        uniforms.uBoost.value=1+r*.9;state.boost=r;
+        animal.position.set(px,py,pz);animal.rotation.set(.40+.06*Math.sin(a)-r*.18,yaw-.28*(1-r),.04+.035*Math.sin(a*2));
         state.position[0]=px;state.position[1]=py;state.position[2]=pz;
         axisVector.set(1,0,0).applyQuaternion(animal.quaternion);
         state.axis[0]=axisVector.x;state.axis[1]=axisVector.y;state.axis[2]=axisVector.z;
         state.intensity=loaded?1.0+Math.sin(time*.13)*.06:0;
       }
       update(0);
-      return {group:group,load:load,update:update,getLightState:function(){return state;},getStats:function(){return {loaded:loaded,meshes:animal.children.filter(function(o){return o.isMesh;}).length,internalParticles:count,lengthMetres:29.2,periodSeconds:Math.PI*2/.022};},dispose:function(){if(disposed)return;disposed=true;geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});group.clear();}};
+      return {group:group,load:load,update:update,getLightState:function(){return state;},
+        react:function(){if(reactStart<0)reactStart=performance.now();update(time);},reacting:function(){return reactStart>=0;},
+        getAnimal:function(){return animal;},getStats:function(){return {loaded:loaded,meshes:animal.children.filter(function(o){return o.isMesh;}).length,internalParticles:count,lengthMetres:29.2,periodSeconds:Math.PI*2/.022};},dispose:function(){if(disposed)return;disposed=true;geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});group.clear();}};
     }
   };
 }());

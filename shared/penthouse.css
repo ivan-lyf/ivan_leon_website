@@ -76,27 +76,75 @@ html.penthouse { color-scheme: dark; }
   .penthouse .room-nav .room-button { min-height: 42px; font-size: 10.5px; padding: 10px 8px; }
 }
 
-/* Quiet progress before the room's first rendered frame. */
-.arrival { display: none; }
-.penthouse #loading { z-index: 70; background: #090e10; transition: opacity 200ms ease-out; }
-.penthouse #loading.arrival-leaving { opacity: 0; pointer-events: none; }
+/* Arrival: an elevator ride to the penthouse. Floor and seam light follow real
+   progress (--lift, 0..1, set by penthouse-arrival.js); the doors part over the
+   live room once its first frame has rendered. */
+.arrival, .lift-door, .lift-shaft { display: none; }
+.penthouse #loading { z-index: 70; background: transparent; overflow: hidden; --lift: 0; }
+.penthouse #loading.arrival-leaving { pointer-events: none; }
 .penthouse.room-loading :is(#room-header,#room-footer) { visibility: hidden; }
+.penthouse .lift-door {
+  display: block; position: absolute; top: 0; bottom: 0; width: 50.5%;
+  background:
+    repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 7px),
+    linear-gradient(180deg, #0f1518 0%, #0a0f11 55%, #070a0c 100%);
+  transition: transform 760ms cubic-bezier(.65,0,.25,1) 220ms;
+}
+.penthouse .lift-door-l { left: 0; box-shadow: inset -1px 0 0 #e9c99a26; }
+.penthouse .lift-door-r { right: 0; box-shadow: inset 1px 0 0 #e9c99a26; }
+/* Warm spill from the seam: brighter the closer the car gets to the top. */
+.penthouse .lift-door-l { background-image: radial-gradient(38% 70% at 100% 50%, rgb(233 201 154 / calc(var(--lift) * 7%)), transparent 70%), repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 7px), linear-gradient(180deg, #0f1518 0%, #0a0f11 55%, #070a0c 100%); }
+.penthouse .lift-door-r { background-image: radial-gradient(38% 70% at 0% 50%, rgb(233 201 154 / calc(var(--lift) * 7%)), transparent 70%), repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 7px), linear-gradient(180deg, #0f1518 0%, #0a0f11 55%, #070a0c 100%); }
+/* Brushed steel kick plates and a quiet engraved border on each leaf. */
+.penthouse .lift-door::before { content: ''; position: absolute; inset: 6vh 4vw; border: 1px solid #eee5d30d; border-radius: 2px; }
+.penthouse .lift-door::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9vh; background: linear-gradient(180deg, #1a2225, #0c1113); border-top: 1px solid #eee5d314; }
+/* Light from passing floors leaks through the seam as the car climbs. */
+.penthouse .lift-shaft {
+  display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
+  background: repeating-linear-gradient(180deg, transparent 0 70px, #ffd9a2 70px 74px, transparent 74px 150px, #7fe0d4aa 150px 152px, transparent 152px 260px);
+  background-size: 2px 260px; opacity: calc(.25 + var(--lift) * .55);
+  box-shadow: 0 0 calc(6px + var(--lift) * 22px) calc(1px + var(--lift) * 3px) #e9c99a55;
+  animation: lift-pass 1.1s linear infinite; transition: opacity 300ms, box-shadow 300ms;
+}
+@keyframes lift-pass { to { background-position: 0 260px; } }
 .penthouse .arrival {
-  display: block; width: min(240px, calc(100vw - 64px)); margin: auto;
+  display: block; position: relative; z-index: 1; width: min(260px, calc(100vw - 64px)); margin: auto;
+  padding: 26px 24px 14px; background: #070b0dd9; border: 1px solid #eee5d31a; border-radius: 3px;
+  box-shadow: 0 24px 80px #000a; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
   font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   -webkit-font-smoothing: antialiased; color: #d2d7d5; font-size: 13px; line-height: 1.6;
+  transition: opacity 200ms ease-out, transform 200ms ease-out;
 }
-.penthouse .arrival-readout { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; margin-bottom: 14px; }
-.penthouse #arrival-status { margin: 0; font: inherit; }
+.penthouse .lift-owner { margin: 0 0 16px; font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #94a3a5; text-align: center; }
+/* Late-80s vacuum-fluorescent floor display: cyan segments over unlit ghosts. */
+.penthouse .lift-indicator {
+  display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 auto 22px; padding: 12px 18px;
+  width: max-content; background: #020504; border: 1px solid #1d2a2a; border-radius: 2px; box-shadow: inset 0 0 18px #000;
+}
+.penthouse .lift-arrow { color: #7fe6d2; font-size: 13px; text-shadow: 0 0 6px #4fd8c0; animation: lift-arrow 1.2s steps(1) infinite; }
+@keyframes lift-arrow { 50% { opacity: .18; } }
+.penthouse .lift-floor { position: relative; font: 44px/1 'Monaco', ui-monospace, Menlo, monospace; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+.penthouse .lift-ghost { position: absolute; inset: 0; color: #7fe6d212; }
+.penthouse #lift-floor-value { position: relative; color: #8ff0dc; text-shadow: 0 0 4px #5fe6cc, 0 0 16px #2fbfa6aa; }
+.penthouse .arrival-readout { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; margin-bottom: 10px; }
+.penthouse #arrival-status { margin: 0; font: inherit; font-size: 12px; }
 .penthouse .arrival-percent { flex: 0 0 auto; color: #94a3a5; font-size: 12px; font-variant-numeric: tabular-nums; }
 .penthouse .arrival-progress { height: 2px; overflow: hidden; background: #283235; }
-.penthouse #arrival-fill { display: block; width: 100%; height: 100%; background: #c8cfce; transform: scaleX(0); transform-origin: left; transition: transform 160ms ease-out; }
-.penthouse .arrival-fallback { display: inline-flex; align-items: center; min-height: 44px; margin-top: 12px; color: #94a3a5; font-size: 12px; text-decoration: none; }
+.penthouse #arrival-fill { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #c8cfce, #e9c99a); transform: scaleX(0); transform-origin: left; transition: transform 160ms ease-out; }
+.penthouse .arrival-fallback { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: #94a3a5; font-size: 12px; text-decoration: none; }
 .penthouse .arrival-fallback:hover { color: #d2d7d5; text-decoration: underline; text-underline-offset: 3px; }
 .penthouse .arrival-fallback:focus-visible { outline: 1px solid #c8cfce; outline-offset: 4px; }
-.penthouse .arrival[data-state="error"] :is(.arrival-percent,.arrival-progress) { display: none; }
+/* Arrived: the display settles warm, the panel steps back, the doors part. */
+.penthouse .arrival[data-state="ready"] .lift-arrow { animation: none; opacity: 0; }
+.penthouse .arrival[data-state="ready"] #lift-floor-value { color: #ffe1b3; text-shadow: 0 0 5px #ffcf8a, 0 0 20px #e9a75caa; }
+.penthouse #loading.arrival-leaving .arrival { opacity: 0; transform: scale(.97); transition-delay: 120ms; }
+.penthouse #loading.arrival-leaving .lift-shaft { opacity: 0; transition: opacity 200ms; }
+.penthouse #loading.arrival-leaving .lift-door-l { transform: translateX(-101%); }
+.penthouse #loading.arrival-leaving .lift-door-r { transform: translateX(101%); }
+.penthouse .arrival[data-state="error"] :is(.arrival-percent,.arrival-progress,.lift-indicator) { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  .penthouse #loading, .penthouse #arrival-fill { transition: none; }
+  .penthouse .lift-door, .penthouse .arrival, .penthouse #arrival-fill { transition: none; }
+  .penthouse .lift-shaft, .penthouse .lift-arrow { animation: none; }
 }
 
 /* First-visit guidance. */
@@ -128,4 +176,115 @@ html.penthouse { color-scheme: dark; }
 }
 @media (prefers-reduced-motion: reduce) {
   .penthouse .coach-drag span, .penthouse #computer-hint.visible { animation: none; }
+}
+
+/* ==========================================================================
+   Keycap HUD: every room control is a keycap with its shortcut legend, lit
+   in the elevator's VFD cyan when active and warm amber for the main action.
+   ========================================================================== */
+.penthouse { --vfd: #8ff0dc; --vfd-dim: #8ff0dc59; --amber: #f2c27e; --cap: #15191c; --cap-edge: #2a3034; --hud-ink: #e8e3da; }
+.penthouse #room-header { left: 40px; right: 40px; justify-content: space-between; pointer-events: none; }
+.penthouse #room-header > * { pointer-events: auto; }
+.penthouse .kc-row { display: flex; gap: 6px; align-items: stretch; }
+.penthouse .kc {
+  appearance: none; position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
+  min-width: 58px; min-height: 52px; padding: 6px 9px 7px; gap: 6px; color: var(--hud-ink); font: inherit; text-align: left; cursor: pointer;
+  background: linear-gradient(#1d2226, #121619); border: 1px solid var(--cap-edge); border-radius: 7px;
+  box-shadow: inset 0 1px 0 #ffffff14, inset 0 -3px 0 #00000066, 0 2px 0 #050708, 0 8px 18px #0000004d;
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  transition: transform .08s ease, box-shadow .08s ease, border-color .15s ease, color .15s ease, background .15s ease;
+}
+.penthouse .kc .kc-key { font: 600 12px/1 Monaco, ui-monospace, Menlo, monospace; color: #b9c2c2; letter-spacing: .02em; }
+.penthouse .kc .kc-label { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #aab0ad; white-space: nowrap; }
+.penthouse .kc:hover { border-color: #8ff0dc55; }
+.penthouse .kc:hover .kc-label { color: var(--hud-ink); }
+.penthouse .kc:focus-visible { outline: 2px solid var(--vfd); outline-offset: 2px; }
+.penthouse .kc:active, .penthouse .kc.kc-down { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff10, inset 0 -1px 0 #00000066, 0 0 0 #050708, 0 4px 10px #0000004d; }
+.penthouse .kc[aria-pressed="true"] { border-color: #8ff0dc66; box-shadow: inset 0 1px 0 #ffffff14, inset 0 -3px 0 #00000066, 0 2px 0 #050708, 0 0 16px #8ff0dc26; }
+.penthouse .kc[aria-pressed="true"] .kc-key { color: var(--vfd); text-shadow: 0 0 8px #8ff0dc99; }
+.penthouse .kc[aria-pressed="true"] .kc-label { color: #d9fbf3; }
+.penthouse .kc[aria-pressed="true"]::after { content: ''; position: absolute; top: 7px; right: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--vfd); box-shadow: 0 0 6px var(--vfd); }
+.penthouse .kc.kc-wide { min-width: 104px; }
+.penthouse .kc.kc-primary { background: linear-gradient(#3a2e20, #241c14); border-color: #f2c27e77; }
+.penthouse .kc.kc-primary .kc-key { color: var(--amber); text-shadow: 0 0 8px #f2c27e88; }
+.penthouse .kc.kc-primary .kc-label { color: #ffe6c2; }
+.penthouse .kc[hidden] { display: none; }
+.penthouse .room-dock { display: flex; align-items: flex-end; gap: 14px; }
+.penthouse .dock-rule { width: 1px; align-self: stretch; margin: 6px 0; background: linear-gradient(transparent, #8ff0dc40, transparent); }
+.penthouse .vfd-text, .penthouse .vfd { font: 500 12px/1.2 Monaco, ui-monospace, Menlo, monospace; color: var(--vfd); letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 0 10px #8ff0dc80; }
+.penthouse .room-status { margin: 0; padding: 8px 12px; border: 1px solid #8ff0dc2e; border-radius: 4px; background: #070c0dcc; max-width: min(46vw, 520px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.penthouse #room-hint { background: #070c0dcc; border: 1px solid #8ff0dc26; }
+.penthouse #room-hint kbd, .penthouse #room-coach kbd, .penthouse .room-dialog kbd {
+  display: inline-block; min-width: 1.6em; padding: 2px 6px; margin-right: 4px; text-align: center; border-radius: 4px;
+  font: 600 11px/1.3 Monaco, ui-monospace, Menlo, monospace; color: #d8e4e1; background: linear-gradient(#22282c, #15191c);
+  border: 1px solid #343b40; box-shadow: inset 0 -2px 0 #0008, 0 1px 0 #000;
+}
+.penthouse #room-coach { background: #0b1012f0; border: 1px solid #8ff0dc33; box-shadow: 0 0 40px #8ff0dc14, 0 20px 50px #000a; }
+.penthouse #room-coach li::before { color: var(--vfd); content: '›'; }
+.penthouse .coach-actions { display: flex; gap: 8px; }
+.penthouse .coach-actions .kc { flex: 1; }
+.penthouse #computer-hint { display: inline-flex; align-items: center; gap: 8px; }
+.penthouse #computer-hint .kc-key { font: 600 11px/1 Monaco, monospace; padding: 3px 6px; border: 1px solid #f2c27e88; border-radius: 4px; color: var(--amber); }
+.penthouse #room-tooltip { border-color: #8ff0dc44; background: #070c0de8; color: #d9fbf3; font-family: Monaco, ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+.penthouse #room-back { flex-direction: row; align-items: center; gap: 10px; min-height: 40px; }
+
+/* Keymap dialog */
+.penthouse .room-dialog { width: min(560px, calc(100vw - 32px)); background: #0b1012f5; border-color: #8ff0dc40; box-shadow: 0 0 60px #8ff0dc14, 0 30px 80px #000c; }
+.penthouse .help-keymap { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 22px; font-size: 12.5px; color: #c9cfcc; }
+.penthouse .help-keymap li { display: flex; align-items: center; gap: 10px; }
+.penthouse .help-keys { display: inline-flex; gap: 3px; min-width: 92px; justify-content: flex-end; }
+.penthouse .help-keys kbd { margin: 0; }
+.penthouse .room-dialog .kc { width: 100%; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; }
+
+/* HUD panel: record deck */
+.penthouse .hud-panel {
+  position: fixed; z-index: 12; right: 40px; top: 50%; width: min(360px, calc(100vw - 32px)); padding: 18px 18px 16px;
+  color: var(--hud-ink); background: linear-gradient(#0b1113f2, #080c0ef2); border: 1px solid #8ff0dc40; border-radius: 6px;
+  box-shadow: 0 0 0 1px #00000080, 0 0 40px #8ff0dc14, 0 24px 60px #000b;
+  opacity: 0; transform: translate(12px, -50%); transition: opacity .2s ease, transform .2s ease;
+}
+.penthouse .hud-panel.visible { opacity: 1; transform: translate(0, -50%); }
+.penthouse .hud-panel[hidden] { display: none; }
+.penthouse .hud-panel::before { content: ''; position: absolute; left: 12px; right: 12px; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--vfd), transparent); opacity: .7; }
+.penthouse .hud-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.penthouse .hud-head small { opacity: .55; }
+.penthouse .hud-kicker { font: 10px/1 Monaco, ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #7f8a88; }
+.penthouse .hud-panel h2 { margin: 0 0 4px; font-size: 22px; font-weight: 500; letter-spacing: -.3px; }
+.penthouse .hud-meta { margin: 0 0 10px; font-size: 12px; color: #9fb3ae; }
+.penthouse .hud-body { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: #c9cfcc; }
+.penthouse .hud-tags { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.penthouse .hud-tags li { font: 10.5px/1 Monaco, ui-monospace, monospace; padding: 4px 6px; border: 1px solid #8ff0dc33; border-radius: 3px; color: #b7ddd5; }
+.penthouse .hud-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; font-size: 12px; }
+.penthouse .hud-links a { color: var(--amber); text-decoration: none; border-bottom: 1px solid #f2c27e55; }
+.penthouse .hud-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.penthouse .hud-actions .kc { min-width: 0; flex: 1; min-height: 46px; }
+.penthouse .hud-actions .kc-enter { flex: 1.4; background: linear-gradient(#3a2e20, #241c14); border-color: #f2c27e77; }
+.penthouse .hud-actions .kc-enter .kc-key { color: var(--amber); }
+.penthouse .hud-fine { margin: 10px 0 0; font-size: 10.5px; color: #6f7b79; }
+.penthouse .deck-title { margin: 0 0 4px; font-size: 15px; letter-spacing: .06em; }
+.penthouse .deck-embed { margin: 6px 0 12px; min-height: 80px; border-radius: 8px; overflow: hidden; background: #050808; }
+.penthouse .deck-embed iframe { display: block; border: 0; }
+.penthouse:is(.in-computer,.computer-transition,.room-loading) .hud-panel { opacity: 0 !important; pointer-events: none; }
+.penthouse canvas.wipe-mode { cursor: crosshair !important; }
+
+@media (max-width: 700px) {
+  .penthouse #room-header { flex-direction: column; align-items: stretch; gap: 10px; }
+  .penthouse .room-status { max-width: none; font-size: 10.5px; }
+  .penthouse .kc { min-width: 0; flex: 1; min-height: 46px; padding: 5px 7px; }
+  .penthouse .kc .kc-label { font-size: 9.5px; letter-spacing: .03em; }
+  .penthouse .room-nav { flex-wrap: nowrap; }
+  .penthouse .room-dock { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
+  .penthouse .dock-rule { display: none; }
+  .penthouse .hud-panel { right: 16px; left: 16px; width: auto; top: auto; bottom: 150px; transform: translateY(12px); }
+  .penthouse .hud-panel.visible { transform: none; }
+  .penthouse .help-keymap { grid-template-columns: 1fr; }
+}
+@media (pointer: coarse) { .penthouse .kc .kc-key { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .penthouse .kc, .penthouse .hud-panel { transition: none; }
+}
+@media (max-width: 1180px) { .penthouse #room-hint { bottom: 100px; } }
+@media (max-width: 1000px) and (min-width: 701px) {
+  .penthouse .hud-panel { top: auto; bottom: 104px; right: 24px; transform: translateY(12px); }
+  .penthouse .hud-panel.visible { transform: none; }
 }

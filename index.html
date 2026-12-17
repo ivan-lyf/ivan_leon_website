@@ -45,11 +45,20 @@
 
     #loading { position: fixed; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; background: #090e10; }
   </style>
-  <link rel="stylesheet" href="shared/penthouse.css?v=20261107-shared-entrance" />
+  <link rel="stylesheet" href="shared/penthouse.css?v=20261216-ink" />
 </head>
 <body>
   <div id="loading">
+    <!-- Elevator doors: they part over the live room once the first frame renders. -->
+    <div class="lift-door lift-door-l" aria-hidden="true"></div>
+    <div class="lift-door lift-door-r" aria-hidden="true"></div>
+    <div class="lift-shaft" aria-hidden="true"></div>
     <section class="arrival" id="arrival" aria-label="Loading the penthouse">
+      <p class="lift-owner" id="lift-owner" aria-hidden="true">Penthouse</p>
+      <div class="lift-indicator" aria-hidden="true">
+        <span class="lift-arrow">▲</span>
+        <span class="lift-floor" id="lift-floor"><span class="lift-ghost">88</span><span id="lift-floor-value">01</span></span>
+      </div>
       <div class="arrival-readout">
         <p id="arrival-status" role="status" aria-live="polite">Loading…</p>
         <span class="arrival-percent" aria-hidden="true"><span id="arrival-percent">0</span>%</span>
@@ -58,47 +67,60 @@
       <a class="arrival-fallback" id="arrival-fallback" href="?scene=desktop">Open desktop</a>
     </section>
   </div>
-  <script>document.getElementById('arrival-fallback').href = '?as=' + window.ROOM_OWNER.key + '&scene=desktop';</script>
-  <script src="shared/penthouse-arrival.js?v=20261022-minimal-arrival"></script>
+  <script>document.getElementById('arrival-fallback').href = '?as=' + window.ROOM_OWNER.key + '&scene=desktop';
+    document.getElementById('lift-owner').textContent = window.ROOM_OWNER.name + ' · Penthouse';</script>
+  <script src="shared/penthouse-arrival.js?v=20261215-elevator"></script>
   <div class="room-ui room-shade" aria-hidden="true"></div>
   <header id="room-header" class="room-ui">
-    <nav class="room-nav" aria-label="Explore the room">
-      <button class="room-button" id="view-room" data-view="room" aria-pressed="true">The room <kbd>1</kbd></button>
-      <button class="room-button" data-view="desk" aria-pressed="false">At the desk <kbd>2</kbd></button>
-      <button class="room-button" data-view="city" aria-pressed="false">City view <kbd>3</kbd></button>
-      <button class="room-button room-primary" id="enter-computer">Use computer <kbd>C</kbd></button>
+    <p class="room-status vfd-text" id="room-status" aria-live="polite">PH 88</p>
+    <nav class="room-nav kc-row" aria-label="Explore the room">
+      <button type="button" class="kc" id="view-room" data-view="room" aria-pressed="true" aria-keyshortcuts="1"><span class="kc-key" aria-hidden="true">1</span><span class="kc-label">Room</span></button>
+      <button type="button" class="kc" data-view="desk" aria-pressed="false" aria-keyshortcuts="2"><span class="kc-key" aria-hidden="true">2</span><span class="kc-label">Desk</span></button>
+      <button type="button" class="kc" data-view="city" aria-pressed="false" aria-keyshortcuts="3"><span class="kc-key" aria-hidden="true">3</span><span class="kc-label">City</span></button>
+      <button type="button" class="kc kc-wide kc-primary" id="enter-computer" aria-keyshortcuts="C"><span class="kc-key" aria-hidden="true">C</span><span class="kc-label">Computer</span></button>
     </nav>
   </header>
   <footer id="room-footer" class="room-ui">
-    <div class="room-tools" aria-label="Room atmosphere">
-      <button class="room-button" id="ceiling-toggle" aria-pressed="true">Ceiling on</button>
-      <button class="room-button" id="motion-toggle" aria-pressed="true">Motion on</button>
-      <button class="room-button" id="help-toggle" aria-label="Room controls and keyboard shortcuts"><kbd>?</kbd> Controls</button>
+    <div class="room-dock" aria-label="Things to do in the room">
+      <div class="kc-row" role="group" aria-label="Play">
+        <button type="button" class="kc" id="wipe-toggle" aria-pressed="false" aria-keyshortcuts="W"><span class="kc-key" aria-hidden="true">W</span><span class="kc-label">Wipe glass</span></button>
+        <button type="button" class="kc" id="music-toggle" aria-pressed="false" aria-keyshortcuts="M"><span class="kc-key" aria-hidden="true">M</span><span class="kc-label">Records</span></button>
+        <button type="button" class="kc" id="whale-call" aria-keyshortcuts="H"><span class="kc-key" aria-hidden="true">H</span><span class="kc-label">Whale</span></button>
+        <button type="button" class="kc" id="chase-start" aria-pressed="false" aria-keyshortcuts="P"><span class="kc-key" aria-hidden="true">P</span><span class="kc-label">Chase</span></button>
+      </div>
+      <span class="dock-rule" aria-hidden="true"></span>
+      <div class="kc-row" role="group" aria-label="Atmosphere">
+        <button type="button" class="kc" id="sound-toggle" aria-pressed="true" aria-keyshortcuts="S"><span class="kc-key" aria-hidden="true">S</span><span class="kc-label">Sound</span></button>
+        <button type="button" class="kc" id="ceiling-toggle" aria-pressed="true" aria-keyshortcuts="L"><span class="kc-key" aria-hidden="true">L</span><span class="kc-label">Ceiling</span></button>
+        <button type="button" class="kc" id="motion-toggle" aria-pressed="true" aria-keyshortcuts="N"><span class="kc-key" aria-hidden="true">N</span><span class="kc-label">Motion</span></button>
+        <button type="button" class="kc" id="help-toggle" aria-label="Room controls and keyboard shortcuts" aria-keyshortcuts="Shift+?"><span class="kc-key" aria-hidden="true">?</span><span class="kc-label">Keys</span></button>
+      </div>
     </div>
   </footer>
-  <p id="room-hint" class="room-ui" aria-hidden="true"><span><b>Drag</b> to look</span><span><b>Scroll</b> to move</span><span><b>?</b> controls</span></p>
+  <p id="room-hint" class="room-ui" aria-hidden="true"><span><kbd>Drag</kbd> look</span><span><kbd>Scroll</kbd> move</span><span><kbd>?</kbd> keys</span></p>
   <section id="room-coach" class="room-ui" role="dialog" aria-labelledby="coach-title" hidden>
     <div class="coach-drag" aria-hidden="true"><span></span></div>
     <h2 id="coach-title">Welcome in.</h2>
     <ul>
-      <li><b>Drag</b> to look around</li>
-      <li><b>Scroll</b> or pinch to move closer</li>
-      <li><b>Click the computer</b> to see the projects</li>
+      <li><kbd>Drag</kbd> to look around, <kbd>Scroll</kbd> to move</li>
+      <li><kbd>C</kbd> or click the computer to see the projects</li>
+      <li>Things glow when you can touch them: spinners, the whale, the records</li>
     </ul>
     <div class="coach-actions">
-      <button class="room-button room-primary" id="coach-close">Got it</button>
-      <button class="room-button" id="coach-help">All controls</button>
+      <button type="button" class="kc kc-wide kc-primary" id="coach-close"><span class="kc-key" aria-hidden="true">↵</span><span class="kc-label">Got it</span></button>
+      <button type="button" class="kc" id="coach-help"><span class="kc-key" aria-hidden="true">?</span><span class="kc-label">All keys</span></button>
     </div>
   </section>
-  <button id="computer-hint" class="room-ui" tabindex="-1">Use the computer <span aria-hidden="true">↵</span></button>
+  <button type="button" id="computer-hint" class="room-ui" tabindex="-1"><span class="kc-key" aria-hidden="true">C</span> Use the computer</button>
   <div id="room-tooltip" class="room-ui" aria-hidden="true"></div>
   <div id="computer-backdrop" class="room-ui"></div>
-  <button id="room-back" class="room-ui room-button">← Back to the room <span aria-hidden="true"> · Esc</span></button>
+  <button type="button" id="room-back" class="room-ui kc kc-wide"><span class="kc-key" aria-hidden="true">Esc</span><span class="kc-label">Back to the room</span></button>
   <dialog id="room-help" class="room-dialog" aria-labelledby="help-title">
+    <header class="hud-head"><span class="vfd">KEYMAP</span><span class="hud-kicker">LM-77 · PH 88</span></header>
     <h2 id="help-title">Make yourself at home.</h2>
-    <p>Look around, sit at the desk, or take in the city. The projects live on the computer.</p>
-    <dl><dt>Look around</dt><dd>Drag / Arrow keys</dd><dt>Move forward / back</dt><dd>Scroll / Pinch</dd><dt>Room / Desk / City</dt><dd>1 / 2 / 3</dd><dt>Use the computer</dt><dd>Click it / C</dd><dt>Ceiling LEDs</dt><dd>L</dd><dt>Return to the room</dt><dd>Esc / R</dd><dt>This list</dt><dd>?</dd></dl>
-    <button class="room-button" id="help-close">Back to exploring</button>
+    <p>Everything in the room answers to the keyboard. The desk keyboard types along with you.</p>
+    <ul class="help-keymap"><li><span class="help-keys"><kbd>Drag</kbd><kbd>← → ↑ ↓</kbd></span><span>Look around</span></li><li><span class="help-keys"><kbd>Scroll</kbd><kbd>Pinch</kbd></span><span>Walk</span></li><li><span class="help-keys"><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>Room · Desk · City</span></li><li><span class="help-keys"><kbd>C</kbd></span><span>Use the computer</span></li><li><span class="help-keys"><kbd>Esc</kbd><kbd>R</kbd></span><span>Back to the room</span></li><li><span class="help-keys"><kbd>W</kbd></span><span>Wipe the fogged glass</span></li><li><span class="help-keys"><kbd>H</kbd></span><span>Hail the whale · again to let go</span></li><li><span class="help-keys"><kbd>F</kbd></span><span>Follow a spinner · again to stop</span></li><li><span class="help-keys"><kbd>P</kbd></span><span>Police chase · again to call it off</span></li><li><span class="help-keys"><kbd>M</kbd></span><span>Records</span></li><li><span class="help-keys"><kbd>↵</kbd></span><span>Play · pause a record</span></li><li><span class="help-keys"><kbd>,</kbd><kbd>.</kbd></span><span>Previous · next record</span></li><li><span class="help-keys"><kbd>S</kbd></span><span>Sound</span></li><li><span class="help-keys"><kbd>L</kbd></span><span>Ceiling LEDs</span></li><li><span class="help-keys"><kbd>N</kbd></span><span>Motion</span></li><li><span class="help-keys"><kbd>?</kbd></span><span>This list</span></li></ul>
+    <button type="button" class="kc kc-wide" id="help-close"><span class="kc-key" aria-hidden="true">Esc</span><span class="kc-label">Back to exploring</span></button>
   </dialog>
 
   <!-- ============================================================
@@ -164,29 +186,31 @@
   <script src="shared/vendor/MaskPass.js"></script>
   <script src="shared/vendor/UnrealBloomPass.js"></script>
   <script src="shared/vendor/FXAAShader.js"></script>
-  <script src="shared/penthouse-traffic.js?v=20261022-render-stability"></script>
+  <script src="shared/penthouse-traffic.js?v=20261215-chase2"></script>
   <script src="shared/penthouse-architecture.js?v=20261022-mounted-signs"></script>
   <script src="shared/penthouse-city-shadow.js"></script>
   <script src="shared/penthouse-city-lighting.js"></script>
-  <script src="shared/penthouse-whale.js?v=20261022-render-stability"></script>
+  <script src="shared/penthouse-whale.js?v=20261215-react"></script>
   <script src="shared/assets/signage/banners-v2.js?v=20261022-banners"></script>
   <script src="shared/penthouse-signage-mounts.js?v=20261022-mounted-signs"></script>
   <script src="shared/penthouse-signage.js?v=20261022-mounted-signs"></script>
   <script src="shared/penthouse-corporate.js?v=20261018-display-consistency"></script>
   <script src="shared/penthouse-lightning.js?v=20261022-lightning"></script>
-  <script src="shared/penthouse-city.js?v=20261022-frame-budget"></script>
+  <script src="shared/penthouse-city.js?v=20261215-extras"></script>
   <script src="shared/penthouse-weather.js?v=20261022-gravity-rain"></script>
-  <script src="shared/penthouse-workstation.js?v=20261107-nameplate"></script>
-  <script src="shared/penthouse-lighting-optimization.js?v=20261022-frame-budget"></script>
+  <script src="shared/penthouse-workstation.js?v=20261215-keys"></script>
+  <script src="shared/penthouse-lighting-optimization.js?v=20261215-city-area"></script>
   <script src="shared/penthouse-reflection-visibility.js?v=20261022-frame-budget"></script>
   <script src="shared/penthouse-bloom-composite.js?v=20261022-frame-budget"></script>
-  <script src="shared/penthouse-look.js?v=20261107-look"></script>
-  <script src="shared/penthouse-scene.js?v=20261107-no-keyboard-shortcut"></script>
+  <script src="shared/penthouse-look.js?v=20261215-focus"></script>
+  <script src="shared/penthouse-audio.js?v=20261215-chase2"></script>
+  <script src="shared/penthouse-extras.js?v=20261215-chase2"></script>
+  <script src="shared/penthouse-scene.js?v=20261215-extras"></script>
 
   <!-- Per-person content + domain-agnostic engine (UNCHANGED) -->
   <script src="ivan/profile.js"></script>
   <script src="leon/profile.js"></script>
-  <script src="shared/mac.js?v=20261107-ambient"></script>
+  <script src="shared/mac.js?v=20261216-home"></script>
 
   <script>
     (function () {

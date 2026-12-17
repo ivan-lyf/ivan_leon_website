@@ -73,4 +73,20 @@ for (const value of unsupported) {
   assert.equal(result.installed, false); assert.equal(result.changed, false);
   assert.equal(JSON.stringify(value), before, 'Unsupported source stays byte-for-byte unchanged');
 }
+// City materials skip the room's one-sided area lights; other materials and paths are untouched.
+{
+  const root = new T.Group(), standard = new T.MeshStandardMaterial(), basic = new T.MeshBasicMaterial();
+  let previous = 0; standard.onBeforeCompile = () => { previous++; };
+  const shared = new T.Mesh(new T.BoxGeometry(), standard);
+  root.add(shared, new T.Mesh(new T.BoxGeometry(), standard), new T.Mesh(new T.BoxGeometry(), basic));
+  assert.equal(api.excludeAreaLights(root), 1, 'Each standard material is patched once');
+  assert.equal(api.excludeAreaLights(root), 0, 'Patching is idempotent');
+  const shader = { fragmentShader: 'void main(){\n#include <lights_fragment_begin>\n}', vertexShader: '' };
+  standard.onBeforeCompile(shader);
+  assert.equal(previous, 1, 'An existing onBeforeCompile still runs');
+  assert.match(shader.fragmentShader, /#undef RE_Direct_RectArea\n#include <lights_fragment_begin>/);
+  assert.match(standard.customProgramCacheKey(), /no-area-lights/, 'Patched programs get their own cache key');
+  assert.equal(basic.onBeforeCompile.toString(), new T.MeshBasicMaterial().onBeforeCompile.toString(), 'Unlit materials are untouched');
+  assert.match(T.ShaderChunk.lights_fragment_begin, /defined\( RE_Direct_RectArea \)/, 'r128 gates the area-light loop on RE_Direct_RectArea');
+}
 console.log('PASS direct lighting optimization: guarded r128 install, unchanged area/LTC/contributing paths, color and dual-normal zero cases, idempotency and unsupported-source fallback.');

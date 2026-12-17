@@ -389,7 +389,22 @@
       stems.forEach(o => switchParts.push({ geometry: swGeo, matrix: new T.Matrix4().makeTranslation(cxm + o, .00275, cz) }));
       geoms.push(g);
     });
-    add(deck, merge(capParts), M(new T.MeshStandardMaterial({ name: 'PBT keycaps', map: keyTex, roughness: .62, metalness: 0 })), 'KEYBOARD_keycaps');
+    // Live key travel: every key's vertices carry its index, and the vertex
+    // shader sinks pressed keys by up to 3.5 mm. Decorative only; no hit targets.
+    const capGeometry = merge(capParts), perKey = capGeometry.attributes.position.count / keys.length;
+    const keyIndex = new Float32Array(capGeometry.attributes.position.count);
+    for (let i = 0; i < keyIndex.length; i++) keyIndex[i] = Math.floor(i / perKey);
+    capGeometry.setAttribute('aKey', new T.BufferAttribute(keyIndex, 1));
+    const keyPress = new Float32Array(keys.length), keyHeld = new Float32Array(keys.length), pressUniform = { value: keyPress };
+    const capMaterial = M(new T.MeshStandardMaterial({ name: 'PBT keycaps', map: keyTex, roughness: .62, metalness: 0 }));
+    capMaterial.onBeforeCompile = shader => {
+      shader.uniforms.uKeyPress = pressUniform;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nattribute float aKey;\nuniform float uKeyPress[' + keys.length + '];')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y -= uKeyPress[int(aKey + .5)] * .0035;');
+    };
+    capMaterial.customProgramCacheKey = () => 'lm77-key-travel-' + keys.length;
+    add(deck, capGeometry, capMaterial, 'KEYBOARD_keycaps');
     add(deck, merge(switchParts), switchMat, 'KEYBOARD_switches');
     const rearZ = -Dc / 2 + .0075;
     const oledCanvas = cv(1024, 64, x => {
@@ -531,8 +546,37 @@
 
     // ---------- animation ----------
     const h1 = n => { const s = Math.sin(n * 91.7) * 43758.5453; return s - Math.floor(s); };
+    // KeyboardEvent.code / key -> LM-77 key index (first match wins).
+    const keyLookup = new Map();
+    const alias = { Escape: 'Esc', Backspace: '⌫', Delete: 'Del', Tab: 'Tab', CapsLock: 'Caps', Enter: 'Enter', ShiftLeft: 'Shift', ShiftRight: 'Shift#2',
+      ControlLeft: 'Ctrl', ControlRight: 'Ctrl', AltLeft: 'Opt', AltRight: 'Opt', MetaLeft: '⌘', MetaRight: '⌘#2', Space: '', PageUp: 'PgUp', PageDown: 'PgDn', End: 'End',
+      ArrowUp: '▲', ArrowDown: '▼', ArrowLeft: '◀', ArrowRight: '▶', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\',
+      Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/' };
+    keys.forEach((k, i) => { const id = keyLookup.has(k.label) ? k.label + '#2' : k.label; keyLookup.set(id, i); });
+    function keyFor(event) {
+      const code = event.code || '';
+      if (alias[code] !== undefined) return keyLookup.get(alias[code]) ?? keyLookup.get(alias[code].replace('#2', ''));
+      if (/^Key[A-Z]$/.test(code)) return keyLookup.get(code.slice(3));
+      if (/^(Digit|Numpad)[0-9]$/.test(code)) return keyLookup.get(code.slice(-1));
+      const label = String(event.key || '').toUpperCase();
+      return keyLookup.get(label);
+    }
+    function pressKey(event, down = true) {
+      const i = keyFor(event); if (i === undefined) return false;
+      keyHeld[i] = down ? 1 : 0; if (down) keyPress[i] = 1;
+      return true;
+    }
+    const clockNow = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    let lastKeyT = clockNow();
+    function updateKeys() {
+      const now = clockNow(), dt = Math.min(.1, (now - lastKeyT) / 1000); lastKeyT = now;
+      // Spring back over ~90 ms once released; held keys stay down.
+      const k = Math.exp(-dt * 26);
+      for (let i = 0; i < keyPress.length; i++) keyPress[i] = keyHeld[i] ? 1 : keyPress[i] * k < .01 ? 0 : keyPress[i] * k;
+    }
     function update(t) {
       if (disposed) return;
+      updateKeys();
       crtUniforms.uTime.value = t;
       leds.forEach(l => {
         let v = 1;
@@ -547,7 +591,8 @@
     // Retain an unbatched control for differential rendering/performance checks.
     if (options.batchStatic !== false) batchStaticParts([computer, keyboard, mouse, floorBox]);
     return {
-      group, computer, keyboard, mouse, screen, floorBox, rebuildCables, setCableRoute, adoptScreen, update,
+      group, computer, keyboard, mouse, screen, floorBox, rebuildCables, setCableRoute, adoptScreen, update, pressKey,
+      releaseKeys() { keyHeld.fill(0); },
       getStats() { let tris = 0; group.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); }); return { meshes: (() => { let n = 0; group.traverse(o => { if (o.isMesh) n++; }); return n; })(), triangles: Math.round(tris), keys: keys.length }; },
       dispose() {
         if (disposed) return; disposed = true;

@@ -19,6 +19,7 @@
   const PROFILES = window.PROFILES || {};
   let ACTIVE = null;   // the owner of this domain
   let OTHER = null;    // the other person (external disk)
+  let HOME = null, AWAY = null; // domain owner / the other person; fixed for the visit, unlike ACTIVE
 
   let zTop = 20;
   const openWindows = new Map(); // id -> element
@@ -1264,30 +1265,34 @@
       <div class="users">
         <div class="user-card" id="card-owner">
           <div class="avatar"></div>
-          <div class="uname">${ACTIVE.name}</div>
-          <div class="udom">${ACTIVE.domain}</div>
-          <div class="ext">THIS DEVICE</div>
+          <div class="uname">${HOME.name}</div>
+          <div class="udom">${HOME.domain}</div>
+          <div class="ext">THIS DOMAIN</div>
         </div>
         <div class="user-card" id="card-other">
           <div class="avatar"></div>
-          <div class="uname">${OTHER.name}</div>
-          <div class="udom">${OTHER.domain}</div>
-          <div class="ext">→ OTHER DISK</div>
+          <div class="uname">${AWAY.name}</div>
+          <div class="udom">${AWAY.domain}</div>
+          <div class="ext">SHARED DESKTOP</div>
         </div>
       </div>
-      <p class="login-note">You're on ${ACTIVE.domain} — picking ${OTHER.name} hands off to ${OTHER.domain}.</p>`;
+      <p class="login-note">One shared desktop — sign in as either of us.</p>`;
     $("#login-machead", body).innerHTML = svgGlyph("machead", 44);
-    $(".avatar", $("#card-owner", body)).innerHTML = svgGlyph(ACTIVE.avatarGlyph || "avatar", 52);
-    $(".avatar", $("#card-other", body)).innerHTML = svgGlyph(OTHER.avatarGlyph || "avatar", 52);
+    $(".avatar", $("#card-owner", body)).innerHTML = svgGlyph(HOME.avatarGlyph || "avatar", 52);
+    $(".avatar", $("#card-other", body)).innerHTML = svgGlyph(AWAY.avatarGlyph || "avatar", 52);
 
     login.classList.remove("hidden");
-    $("#card-owner", body).addEventListener("click", () => {
+    // The desktop is shared: either card signs in right here, without leaving
+    // this domain (the domain only decides who is listed first).
+    const signIn = (who) => {
       Sound.unlock();          // first user gesture — unlock audio
       Sound.play("chime");     // startup chime as the desktop comes up
       login.classList.add("hidden");
+      ACTIVE = who; OTHER = who === HOME ? AWAY : HOME;
       startDesktop();
-    });
-    $("#card-other", body).addEventListener("click", gotoOther);
+    };
+    $("#card-owner", body).addEventListener("click", () => signIn(HOME));
+    $("#card-other", body).addEventListener("click", () => signIn(AWAY));
   }
 
   // Ambient desktop life (critters, pop-up notes) can be paused by a host scene
@@ -1306,15 +1311,20 @@
     }
   }
 
+  let resizeWired = false;
   function startDesktop() {
     desktopStarted = true;
     desktop.classList.remove("hidden");
+    // A previous session (Log Out, then the other person) may have left its ambient pieces.
+    critterTimers.forEach(clearTimeout); critterTimers = [];
+    deskNoteTimers.forEach(clearTimeout); deskNoteTimers = [];
+    desktop.querySelectorAll(".critter, .desknote").forEach((n) => n.remove());
     renderWallpaper();
     placeIcons();
     setupNowPlaying();
     setupGitHub();
     if (ambientOn) { setupCritters(); setupDeskNotes(); }
-    window.addEventListener("resize", debounce(placeIcons, 200));
+    if (!resizeWired) { resizeWired = true; window.addEventListener("resize", debounce(placeIcons, 200)); }
     // intro: glide a fake mouse to "About Me" and double-click it open
     requestAnimationFrame(() => introOpenAbout());
   }
@@ -1775,6 +1785,7 @@
     const ownerId = resolveOwnerId();
     ACTIVE = PROFILES[ownerId];
     OTHER = PROFILES[otherId(ownerId)] || ACTIVE;
+    HOME = ACTIVE; AWAY = OTHER;
     if (!ACTIVE) { console.error("No profile loaded — include profile-*.js before mac.js"); return; }
     document.title = `${ACTIVE.fullName || ACTIVE.name}'s Device — ${ACTIVE.domain}`;
 

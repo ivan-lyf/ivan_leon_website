@@ -561,6 +561,8 @@ if(exteriorPMREM)exteriorPMREM.dispose();exteriorPMREM=next;
       }
       return {
         group: group,
+        // Interactive layers for the room extras (signs, whale, traffic picking).
+        signage: signage, whale: whale, traffic: traffic,
         setCarModel: setCarModel,
         setWhaleModel:function(gltf){if(whale){whale.load(gltf);updateWhale(0);}},
         isLightningActive:function(){return !!(lightning&&lightning.group.visible);},

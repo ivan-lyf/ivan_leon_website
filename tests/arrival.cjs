@@ -33,7 +33,7 @@ class Element {
 }
 function fixture({ mode = 'penthouse', reduced = false, missing = [] } = {}) {
   const elements = Object.fromEntries(['loading', 'arrival', 'arrival-status',
-    'arrival-percent', 'arrival-progress', 'arrival-fill'].map(id => [id, new Element()]));
+    'arrival-percent', 'arrival-progress', 'arrival-fill', 'lift-floor-value'].map(id => [id, new Element()]));
   elements['arrival-status'].textContent = html.match(/id="arrival-status"[^>]*>([^<]*)</)[1];
   const documentElement = new Element();
   let now = 0, nextID = 1, reads = 0;
@@ -90,6 +90,7 @@ for (const id of ['loading', 'arrival']) assert.equal(fixture({ missing: [id] })
 {
   const f = fixture();
   assert.equal(f.percent(), 0); checkProgress(f);
+  assert.equal(f.elements['lift-floor-value'].textContent, '01');
   assert(f.documentElement.classList.contains('room-loading'));
   assert.equal(f.timers.size, 0, 'Progress must follow real work, without simulated progress timers');
   assert.equal(f.elements['arrival-status'].textContent, 'Loading…');
@@ -106,7 +107,9 @@ for (const id of ['loading', 'arrival']) assert.equal(fixture({ missing: [id] })
     last = f.percent();
   }
   assert.equal(f.percent(), 99);
+  assert.equal(f.elements['lift-floor-value'].textContent, '87', 'The floor follows real progress and stops below the penthouse');
   f.api.finish(); checkProgress(f); assert.equal(f.percent(), 100);
+  assert.equal(f.elements['lift-floor-value'].textContent, 'PH', 'The penthouse floor only shows once the room has rendered');
   assert.equal(f.elements.arrival.dataset.state, 'ready');
   assert.equal(f.elements['arrival-status'].textContent, 'Ready');
   assert.equal(f.timers.size, 1);
@@ -116,7 +119,8 @@ for (const id of ['loading', 'arrival']) assert.equal(fixture({ missing: [id] })
   assert([...f.timers.values()].every(timer => timer.delay === 0), 'Ready must not add an artificial loading dwell');
   f.advance(0); assert(f.elements.loading.classList.contains('arrival-leaving'));
   assert.notEqual(f.elements.loading.style.display, 'none');
-  f.advance(199); assert.notEqual(f.elements.loading.style.display, 'none');
+  assert(!f.documentElement.classList.contains('room-loading'), 'Room controls appear while the doors open');
+  f.advance(999); assert.notEqual(f.elements.loading.style.display, 'none');
   f.advance(1); assert.equal(f.elements.loading.style.display, 'none');
   assert.equal(f.elements.loading.getAttribute('aria-hidden'), 'true');
   assert(!f.documentElement.classList.contains('room-loading')); assert.equal(f.timers.size, 0);
@@ -137,7 +141,7 @@ for (const failureMoment of ['before-ready', 'before-exit', 'during-fade', 'afte
   f.api.progress('room', .5);
   if (failureMoment !== 'before-ready') f.api.finish();
   if (failureMoment === 'during-fade') f.advance(100);
-  if (failureMoment === 'after-hidden') f.advance(200);
+  if (failureMoment === 'after-hidden') f.advance(1000);
   f.api.fail('The room could not open. Your desktop is still available.');
   assert.equal(f.elements.arrival.dataset.state, 'error');
   assert.equal(f.elements['arrival-status'].textContent, 'The room could not open. Your desktop is still available.');

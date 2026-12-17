@@ -15,7 +15,19 @@
   const search = new URLSearchParams(location.search);
   // ?quality=0..3 pins a tier for comparisons; ?perf shows the frame readout.
   const forcedQuality = search.has('quality') && QUALITY_TIERS[Number(search.get('quality'))] ? Number(search.get('quality')) : null;
-  let qualityTier = forcedQuality ?? 0;
+  // A tier this device already needed is remembered for two weeks, so return
+  // visits start smooth instead of re-learning through a few slow seconds.
+  const QUALITY_KEY = 'penthouse-quality-v1';
+  const displayKey = () => `${screen.width}x${screen.height}@${devicePixelRatio}`;
+  function storedTier() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(QUALITY_KEY) || 'null');
+      if (saved && saved.display === displayKey() && Date.now() - saved.at < 14 * 864e5 && QUALITY_TIERS[saved.tier]) return saved.tier;
+    } catch (_) {}
+    return 0;
+  }
+  function storeTier() { try { localStorage.setItem(QUALITY_KEY, JSON.stringify({ tier: qualityTier, display: displayKey(), at: Date.now() })); } catch (_) {} }
+  let qualityTier = forcedQuality ?? storedTier();
   const quality = Object.assign({}, QUALITY_TIERS[qualityTier]);
   const weatherQuality = {};
   const frameSamples = [];
@@ -26,7 +38,7 @@
   const lite = matchMedia('(pointer: coarse) and (hover: none)').matches;
   let scene, camera, renderer, controls, city, weather, composer, bloomPass, outputPass, fxaaPass, floorReflection, screenTexture;
   let roomModel, workstation, probeTarget, probeCamera, probeMap, probeDirty=false, hdrEnabled=false;
-  let bloomComposite, reflectionVisibility;
+  let bloomComposite, reflectionVisibility, extras = null;
   let frame = 0, lastFrame = 0, flight = null, inComputer = false, ready = false;
   let lightOn = true, mood = 'night', moving = !reduced, modelLoaded = false, modelMetrics = null;
   const ceilingLights = [], ceilingDiffusers = [], bounceMaterials = [];
@@ -124,22 +136,26 @@
     if(weather){weatherQuality.captureScale=lite?Math.min(.5,quality.captureScale):quality.captureScale;weather.resize(innerWidth,innerHeight);}
     renderer.setPixelRatio(renderPixelRatio());resizePostprocessing();
   }
-  // Rolling frame-interval monitor. After a warm-up, two seconds of slow frames
-  // step down one tier. It never steps back up, so quality cannot oscillate.
+  // Rolling frame-interval monitor. The goal is a steady frame cap (60 desktop,
+  // 30 touch): a p90 interval 15% over it already shows as judder, so after a
+  // short warm-up one second of that steps down. Far-off frames skip a tier,
+  // because 'balanced' alone barely changes GPU fill cost. It never steps back
+  // up, so quality cannot oscillate.
   function monitorFrame(now) {
     if(perfPanel){updatePerfPanel(now);renderer.info.reset();}
     if(flight||inComputer||document.hidden){frameSamples.length=0;slowSince=0;lastSample=0;return;}
-    if(!monitorFrom)monitorFrom=now+3000;
+    if(!monitorFrom)monitorFrom=now+1500;
     // Very slow frames count (capped), so the slowest machines still step down.
     // Hidden tabs, flights and the computer reset lastSample, so their gaps never count.
     if(lastSample)frameSamples.push(Math.min(250,now-lastSample));
     lastSample=now;if(frameSamples.length>90)frameSamples.shift();
     if(now<monitorFrom||forcedQuality!==null||qualityTier>=QUALITY_TIERS.length-1||frameSamples.length<12)return;
     const sorted=frameSamples.slice().sort((a,b)=>a-b),p90=sorted[Math.floor(sorted.length*.9)];
-    if(p90<=(lite?45:24)){slowSince=0;return;}
+    const target=1000/(lite?30:60);
+    if(p90<=target*1.15){slowSince=0;return;}
     if(!slowSince){slowSince=now;return;}
-    if(now-slowSince<2000)return;
-    qualityTier++;applyQuality();frameSamples.length=0;slowSince=0;monitorFrom=now+1500;
+    if(now-slowSince<1000)return;
+    qualityTier=Math.min(QUALITY_TIERS.length-1,qualityTier+(p90>target*1.4?2:1));applyQuality();storeTier();frameSamples.length=0;slowSince=0;monitorFrom=now+1000;
   }
   function updatePerfPanel(now) {
     if(now-perfUpdated<500)return;perfUpdated=now;
@@ -213,6 +229,8 @@
         // Unknown replacement glass keeps the original two-sided material.
         const closedPanes=name==='GLASS_Export_7';
         node.material=new T.MeshPhysicalMaterial({color:0xc0d2cf,roughness:.08,metalness:.08,transparent:true,opacity:closedPanes?1-(1-.025)**2:.025,side:closedPanes?T.FrontSide:T.DoubleSide,depthWrite:false,envMapIntensity:.9});
+        // Condensation the visitor can wipe (penthouse-extras.js).
+        globalThis.PenthouseExtras?.patchGlass(T,node.material);
         hotspot(node,'Look out over the city',()=>goTo('city'));
       }
       if(name.startsWith('LED_DIFFUSER_')) {
@@ -468,7 +486,7 @@
     ceilingDiffusers.forEach(mesh=>{mesh.material.emissiveIntensity=lightOn?1.55:0;mesh.material.color.set(lightOn?0xffe9ce:0x5f6261);});
     lights.ceilingShadow.intensity=lightOn?.22:0;
     probeDirty=true;
-    const button=document.getElementById('ceiling-toggle');button.setAttribute('aria-pressed',String(lightOn));button.textContent='Ceiling '+(lightOn?'on':'off');
+    const button=document.getElementById('ceiling-toggle');button.setAttribute('aria-pressed',String(lightOn));button.querySelector('.kc-label').textContent=lightOn?'Ceiling':'Ceiling off';
   }
   function setMood() {
     // This scene has one time of day. Keep the public method compatible with callers.
@@ -478,7 +496,7 @@
     renderer.toneMappingExposure=1.08;if(outputPass)outputPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;probeDirty=true;
   }
   function toggleMotion() {
-    moving=!moving;document.getElementById('motion-toggle').setAttribute('aria-pressed',String(moving));document.getElementById('motion-toggle').textContent=moving?'Motion on':'Motion off';
+    moving=!moving;document.getElementById('motion-toggle').setAttribute('aria-pressed',String(moving));document.querySelector('#motion-toggle .kc-label').textContent=moving?'Motion':'Still';
   }
   // Rasterising the desktop is a long main-thread task. From across the room the
   // monitor is a few dozen pixels, so only refresh it when it can be read.
@@ -504,7 +522,11 @@
     pointer.set(event.clientX/innerWidth*2-1,-event.clientY/innerHeight*2+1);raycaster.setFromCamera(pointer,camera);
     // Only the room can hold hotspots; skipping rain, mirrors and the city keeps
     // hover cheap while room surfaces still occlude what is behind them.
-    return roomModel?raycaster.intersectObjects([roomModel],true)[0]?.object.userData.hotspot:null;
+    if(!roomModel)return null;
+    const first=raycaster.intersectObjects(extras?[roomModel,extras.group]:[roomModel],true)[0];
+    // Through the glass, the city's signs, spinners and whale come first.
+    if(first?.object.name.startsWith('GLASS_')&&extras){const outside=extras.pick(event);if(outside)return outside;}
+    return first?.object.userData.hotspot||null;
   }
   function remembered(key) { try { return localStorage.getItem(key)==='1'; } catch(_) { return false; } }
   function remember(key) { try { localStorage.setItem(key,'1'); } catch(_) { /* storage is optional */ } }
@@ -597,13 +619,18 @@
     on(document.getElementById('computer-hint'),'click',enterComputer);
     on(window,'keydown',e=>{
       if(help.open)return;
-      if(e.key==='Escape'){if(e.defaultPrevented)return;if(inComputer||flight?.computer)exitComputer();else goTo('room');return;}
+      if(e.key==='Escape'){if(e.defaultPrevented)return;if(inComputer||flight?.computer)exitComputer();else if(!extras?.onKey(e))goTo('room');return;}
       if(inComputer||flight?.computer||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
       if(e.key==='?'){e.preventDefault();openHelp();return;}
-      const key=e.key.toLowerCase();const actions={c:enterComputer,'1':()=>goTo('room'),'2':()=>goTo('desk'),'3':()=>goTo('city'),l:toggleCeiling,r:()=>goTo('room')};
+      if(extras?.onKey(e)){e.preventDefault();clearHoverFeedback();tip.classList.remove('visible');return;}
+      const key=e.key.toLowerCase();const actions={c:enterComputer,'1':()=>goTo('room'),'2':()=>goTo('desk'),'3':()=>goTo('city'),l:toggleCeiling,n:toggleMotion,r:()=>goTo('room')};
       if(actions[key]){e.preventDefault();actions[key]();}
       if(key.startsWith('arrow')){e.preventDefault();clearHoverFeedback();takeOver();controls.nudge(key==='arrowleft'?.09:key==='arrowright'?-.09:0,key==='arrowup'?.06:key==='arrowdown'?-.06:0);}
     });
+    // The desk keyboard mirrors real keystrokes, wherever the visitor types.
+    on(window,'keydown',e=>{if(workstation?.pressKey(e,true)&&!e.repeat)window.PenthouseAudio?.keyClick();},true);
+    on(window,'keyup',e=>workstation?.pressKey(e,false),true);
+    on(window,'blur',()=>workstation?.releaseKeys());
     const observer=new MutationObserver(()=>{screenDirty=true;});observer.observe(screenElement,{childList:true,subtree:true,attributes:true,characterData:true});cleanups.push(()=>observer.disconnect());
     textureTimer=setInterval(refreshScreen,1800);
     on(window,'resize',()=>{clearHoverFeedback();weather?.resize(innerWidth,innerHeight);resizePostprocessing();camera.fov=innerWidth<700?58:52;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(renderPixelRatio());if(inComputer)layoutComputer();else if(flight?.computer==='enter'){const p=computerPose();flight.to=p.position;flight.target=p.target;}});
@@ -646,7 +673,7 @@
       if(flight.computer)updateComputerFlight(p);
       if(p===1)finishFlight();
     }
-    if(!flight&&!inComputer)controls.update(dt);workstation?.update(elapsed);city.update(elapsed,moving&&!reduced);updateStormLighting(city.getLightningIntensity());const hologramLight=city.getHologramLight();weather?.setHologramLight(hologramLight?{...hologramLight,strength:hologramLight.intensity}:null);weather?.update(elapsed);if(probeDirty)refreshRoomProbe();weather?.capture(renderer,scene,camera,[floorReflection]);if(composer)composer.render(dt);else renderer.render(scene,camera);
+    if(!flight&&!inComputer)controls.update(dt);extras?.update();workstation?.update(elapsed);city.update(elapsed,moving&&!reduced);updateStormLighting(city.getLightningIntensity());const hologramLight=city.getHologramLight();weather?.setHologramLight(hologramLight?{...hologramLight,strength:hologramLight.intensity}:null);weather?.update(elapsed);if(probeDirty)refreshRoomProbe();weather?.capture(renderer,scene,camera,[floorReflection]);if(composer)composer.render(dt);else renderer.render(scene,camera);
     updateComputerHint();monitorFrame(now);
     return true;
   }
@@ -674,6 +701,8 @@
       const [traffic,hologram]=await Promise.all(['spinner.glb','holographic-whale.glb'].map(name=>new Promise((resolve,reject)=>new T.GLTFLoader().load('shared/assets/models/city/'+name,resolve,undefined,reject))));
       if(disposed){[traffic,hologram].forEach(g=>g.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}));return;}
       city.setCarModel(traffic.scene);city.setWhaleModel(hologram);
+      // Room area lights cannot reach the city; skip their per-pixel cost there.
+      window.PenthouseLightingOptimization?.excludeAreaLights?.(city.group);
       arrival?.progress('traffic',1);arrival?.stage('Opening the view…');arrival?.progress('view',.1);
       weatherQuality.captureScale=lite?Math.min(.5,quality.captureScale):quality.captureScale;
       weather=window.PenthouseWeather?.create(T,{lite,quality:weatherQuality});if(weather){scene.add(weather.group);weather.resize(innerWidth,innerHeight);}
@@ -681,8 +710,12 @@
       // Optional review view keeps exposure fixed while isolating aerial perspective.
       if(new URLSearchParams(location.search).get('review')==='clear'){scene.fog.density=0;city.setAtmosphere(false);}
       wire();
+      try{
+        extras=window.PenthouseExtras?.attach({T,scene,camera,controls,city,renderer,roomModel,owner,hotspot,on,enterComputer,
+          baseFov:()=>innerWidth<700?58:52,reduced:()=>reduced||!moving,isFlying:()=>!!flight,isInComputer:()=>inComputer,isFlyingToComputer:()=>!!flight?.computer})||null;
+      }catch(error){console.warn('Penthouse extras unavailable',error);extras=null;}
       if(search.has('perf')){perfPanel=document.createElement('pre');perfPanel.id='perf-panel';perfPanel.className='room-ui';document.body.append(perfPanel);renderer.info.autoReset=false;}
-      screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');document.getElementById('motion-toggle').textContent=moving?'Motion on':'Motion off';document.getElementById('motion-toggle').setAttribute('aria-pressed',String(moving));
+      screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');document.querySelector('#motion-toggle .kc-label').textContent=moving?'Motion':'Still';document.getElementById('motion-toggle').setAttribute('aria-pressed',String(moving));
       ready=true;window.__sceneLoaded=true;
       if(composer)composer.render(0);else renderer.render(scene,camera);
       // The room/workstation are the only shadow casters; neither they nor the
@@ -712,7 +745,7 @@
     } catch(error) { console.error('Penthouse scene failed',error);showError('This browser could not open the 3D room. Your desktop is still available.'); }
   }
   function dispose() {
-    disposed=true;arrival?.dispose();flight=null;clearComputer();cancelAnimationFrame(frame);clearInterval(textureTimer);cleanups.forEach(fn=>fn());
+    disposed=true;arrival?.dispose();extras?.dispose();extras=null;flight=null;clearComputer();cancelAnimationFrame(frame);clearInterval(textureTimer);cleanups.forEach(fn=>fn());
     // The workstation owns its generated resources; the live desktop texture
     // belongs to this scene. Release it before cleanup.
     if(workstation){workstation.dispose();screenTexture?.dispose();}
@@ -720,5 +753,5 @@
     controls?.dispose();city?.dispose();weather?.dispose();bloomPass?.dispose();outputPass?.material.dispose();fxaaPass?.material.dispose();composer?.renderTarget1.dispose();composer?.renderTarget2.dispose();probeTarget?.dispose();probeMap?.dispose();floorReflection?.getRenderTarget().dispose();
     const geometries=new Set(),materials=new Set(),textures=new Set();scene?.traverse(o=>{if(o.geometry)geometries.add(o.geometry);[].concat(o.material||[]).forEach(m=>{materials.add(m);for(const value of Object.values(m)){if(value?.isTexture)textures.add(value);}});});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer?.dispose();
   }
-  window.PenthouseScene={init,enterComputer,exitComputer,goTo,setMood,dispose,getStatus:()=>({ready,modelLoaded,modelMetrics,workstation:workstation?.getStats(),city:city?.getStats?.(),weather:!!weather,mood,lightOn,moving,view:currentView,inComputer,transition:flight?.computer||null,lite,rendering:{pixelRatio:renderer?.getPixelRatio(),hdr:hdrEnabled,qualityTier,quality:quality.name,forced:forcedQuality!==null,monitor:{samples:frameSamples.length,slowFor:slowSince?Math.round(performance.now()-slowSince):0,warmup:Math.max(0,Math.round(monitorFrom-performance.now()))}},look:controls?.getState?.(),drawCalls:renderer?.info.render.calls})};
+  window.PenthouseScene={init,enterComputer,exitComputer,goTo,setMood,dispose,getStatus:()=>({ready,extras:extras?.stats()||null,modelLoaded,modelMetrics,workstation:workstation?.getStats(),city:city?.getStats?.(),weather:!!weather,mood,lightOn,moving,view:currentView,inComputer,transition:flight?.computer||null,lite,rendering:{pixelRatio:renderer?.getPixelRatio(),hdr:hdrEnabled,qualityTier,quality:quality.name,forced:forcedQuality!==null,monitor:{samples:frameSamples.length,slowFor:slowSince?Math.round(performance.now()-slowSince):0,warmup:Math.max(0,Math.round(monitorFrom-performance.now()))}},look:controls?.getState?.(),drawCalls:renderer?.info.render.calls})};
 })();

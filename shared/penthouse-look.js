@@ -29,6 +29,9 @@
     const target = new T.Vector3(), forward = new T.Vector3();
     let yaw = 0, pitch = 0, goalYaw = 0, goalPitch = 0, lookDistance = 6;
     let velocityYaw = 0, velocityPitch = 0, lastMove = 0, enabled = true, disposed = false;
+    // Optional point (or function returning one) the view turns to follow,
+    // e.g. a flying car or a sign. Any drag or nudge hands control back.
+    let focusSource = null; const focusPoint = new T.Vector3();
     const pointers = new Map();
     let pinchDistance = 0;
     const listeners = [];
@@ -117,6 +120,18 @@
       if (disposed || !enabled) return;
       dt = clamp(dt, 0, .1);
       const dragging = pointers.size > 0;
+      if (focusSource && dragging) focusSource = null;
+      if (focusSource) {
+        const p = typeof focusSource === 'function' ? focusSource(focusPoint) : focusPoint.copy(focusSource);
+        if (p) {
+          const d = forward.subVectors(p, position), len = d.length();
+          if (len > .01) {
+            goalYaw = clamp(Math.atan2(-d.x, -d.z), o.yaw[0], o.yaw[1]);
+            goalPitch = clamp(Math.asin(clamp(d.y / len, -1, 1)), o.pitch[0], o.pitch[1]);
+            velocityYaw = velocityPitch = 0;
+          }
+        } else focusSource = null;
+      }
       if (!dragging && (velocityYaw || velocityPitch)) {
         goalYaw += velocityYaw * dt; goalPitch += velocityPitch * dt;
         const decay = Math.exp(-o.inertiaDecay * dt);
@@ -146,8 +161,10 @@
       velocityYaw = velocityPitch = 0;
       applyCamera();
     }
+    function focus(source) { focusSource = source || null; }
     function nudge(dYaw, dPitch) {
       if (!enabled) return;
+      focusSource = null;
       goalYaw = clamp(goalYaw + dYaw, o.yaw[0], o.yaw[1]);
       goalPitch = clamp(goalPitch + dPitch, o.pitch[0], o.pitch[1]);
       controller.dispatchEvent({ type: 'start' });
@@ -159,7 +176,8 @@
       set: value => { enabled = !!value; if (!enabled) { velocityYaw = velocityPitch = 0; } }
     });
     Object.assign(controller, {
-      target, update, setPose, nudge, walk, dispose,
+      target, update, setPose, nudge, walk, dispose, focus,
+      isFocused: () => !!focusSource,
       isDragging: () => pointers.size > 0,
       getState: () => ({ yaw, pitch, goalYaw, goalPitch, position: position.toArray(), goalPosition: goalPosition.toArray(), lookDistance }),
       limits: o

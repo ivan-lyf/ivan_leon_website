@@ -44,7 +44,34 @@
     .replace('\t\tvec3 ccIrradiance =', coatZero + '\t\tvec3 ccIrradiance =')
     .replace('\t\tfloat clearcoatDHR = 0.0;', baseZero + '\t\tfloat clearcoatDHR = 0.0;');
   function onlyOnce(source, snippet) { return source.indexOf(snippet) >= 0 && source.indexOf(snippet) === source.lastIndexOf(snippet); }
+  // The room's rectangular area lights are one-sided and face into the room, so the
+  // city beyond the glass receives no visible contribution from them. Six LTC
+  // evaluations per city fragment were still the single largest per-pixel cost.
+  // Compiling city materials without the area-light loop is pixel-identical
+  // (max 1/255 measured) and keeps every other light path.
+  var areaInclude = '#include <lights_fragment_begin>';
+  var areaSkip = '#undef RE_Direct_RectArea\n' + areaInclude;
+  function excludeAreaLights(root) {
+    var seen = new Set(), count = 0;
+    root.traverse(function (object) {
+      [].concat(object.material || []).forEach(function (material) {
+        if (!material || seen.has(material) || !material.isMeshStandardMaterial) return;
+        seen.add(material);
+        if (material.userData.penthouseNoAreaLights) return;
+        var compile = material.onBeforeCompile, key = material.customProgramCacheKey;
+        material.onBeforeCompile = function (shader, renderer) {
+          if (compile) compile.call(this, shader, renderer);
+          if (shader.fragmentShader.indexOf(areaInclude) >= 0) shader.fragmentShader = shader.fragmentShader.replace(areaInclude, areaSkip);
+        };
+        material.customProgramCacheKey = function () { return (key ? key.call(this) : '') + '|no-area-lights'; };
+        material.userData.penthouseNoAreaLights = true;
+        material.needsUpdate = true; count++;
+      });
+    });
+    return count;
+  }
   window.PenthouseLightingOptimization = {
+    excludeAreaLights: excludeAreaLights,
     install: function (T) {
       var chunks = T && T.ShaderChunk;
       if (!T || String(T.REVISION) !== '128' || !chunks || typeof chunks.lights_physical_pars_fragment !== 'string') {

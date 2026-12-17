@@ -26,7 +26,7 @@ function fixture({ hidden = false, inComputer = false, lite = false, fallback = 
     camera: { position: { x: 0, y: 6, z: 4 } }, controls: { update: () => runStage('controls') },
     // Overlay/monitor hooks run after rendering and are exercised in the browser.
     updateComputerHint() {}, monitorFrame() {}, coach: { show() {} }, hintAllowed: false,
-    workstation: { update: () => runStage('workstation') },
+    workstation: { update: () => runStage('workstation') }, extras: null,
     city: { update: () => runStage('city'), getLightningIntensity: () => 0, getHologramLight: () => null },
     updateStormLighting: () => runStage('storm'),
     weather: { setHologramLight: () => runStage('hologram'), update: () => runStage('weather'), capture: () => runStage('capture') },
