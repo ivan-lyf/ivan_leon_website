@@ -305,7 +305,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     led.visible = !!ctx.turntable;
     if (parts.Arm) parts.Arm.rotation.y = ARM_REST;
     group.add(tt);
-    ctx.hotspot(tt, 'Play a record', () => { if (!closeDeck()) openDeck(); });
+    ctx.hotspot(tt, 'Play a record', () => { if (!putAway()) openDeck(); });
     // The arm is authored on the record; at rest it swings clear, back to its post.
     let armAngle = ARM_REST;
 
@@ -320,7 +320,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     embedEl = el('div'); deck.append(embedEl);
     const say = name => document.querySelector('[data-record="' + name + '"]');
     let pending = false, blocked = false, waitTimer = 0, pauseTimer = 0;
-    [['play', togglePlay], ['next', () => step(1)], ['prev', () => step(-1)], ['close', () => closeDeck()], ['open', () => openDeck()]]
+    [['play', togglePlay], ['close', () => putAway()], ['open', () => openDeck()]]
       .forEach(([name, fn]) => { const b = say(name); if (b) ctx.on(b, 'click', fn); });
     function trackUri(t) { return 'spotify:track:' + t.url.match(/track\/([A-Za-z0-9]+)/)[1]; }
     function paintDeck() {
@@ -330,7 +330,6 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       write('title', t.title); write('artist', t.artist);
       const link = say('title'); if (link) link.href = t.url;
       write('play', playing || pending ? 'Pause it' : 'Play it');
-      write('close', playing ? 'let it play' : 'put it away');
       const aside = say('aside'); if (aside) aside.hidden = !playing || state.deck;
       const shown = blocked && state.deck; deck.classList.toggle('visible', shown); deck.inert = !shown;
       if (labelTrack !== track) { labelTrack = track; drawRecord(t); }
@@ -372,7 +371,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
           controller = c;
           c.addListener('playback_update', e => {
             if (!e.data.isPaused) { if (!playing) setPlaying(true); else clearTimeout(pauseTimer); return; }
-            // Changing records reports a brief pause; only a lasting one counts.
+            // Buffering can report a brief pause; only a lasting one counts.
             clearTimeout(pauseTimer); if (playing) pauseTimer = setTimeout(() => setPlaying(false), 900);
           });
           resolve(c);
@@ -387,6 +386,12 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       if (!state.deck) return false;
       state.deck = false; if (pending) stopWaiting(); paintDeck(); ctx.say(); return true;
     }
+    // Putting the record away stops it; only walking off leaves it playing.
+    function putAway() {
+      if (!state.deck) return false;
+      if (playing) { controller?.pause(); setPlaying(false); }
+      return closeDeck();
+    }
     function stopWaiting() { clearTimeout(waitTimer); pending = false; controller?.pause(); }
     function togglePlay() {
       openDeck();
@@ -398,13 +403,6 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
         if (c) c.resume ? c.resume() : c.togglePlay();
         else { clearTimeout(waitTimer); pending = false; blocked = true; paintDeck(); }
       });
-    }
-    function step(d) {
-      if (!tracks.length) return;
-      const go = playing || pending;
-      track = (track + d + tracks.length) % tracks.length; paintDeck();
-      if (controller) { controller.loadUri(trackUri(tracks[track])); if (go) { controller.play(); if (!playing) expectSound(); } }
-      else if (embedEl.querySelector('iframe')) fallbackEmbed();
     }
     if (tracks.length) track = Math.floor(Math.random() * tracks.length);
 
@@ -426,18 +424,16 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     function onKey(e) {
       const k = e.key;
       if (k === 'Escape') {
-        if (closeDeck()) return true;
+        if (putAway()) return true;
         if (state.wipe) { setWipe(false); return true; }
         if (state.focus) { endFocus(); return true; }
         return false;
       }
       if (e.repeat) return false;
       if (state.deck && k === 'Enter' && !e.target.closest?.('button, a')) { togglePlay(); return true; }
-      if (state.deck && k === ',') { step(-1); return true; }
-      if (state.deck && k === '.') { step(1); return true; }
       switch (k.toLowerCase()) {
         case 'w': setWipe(!state.wipe); return true;
-        case 'm': if (!closeDeck()) openDeck(); return true;
+        case 'm': if (!putAway()) openDeck(); return true;
         case 'h': hailWhale(); return true;
         case 's': audio?.toggle(); return true;
       }
