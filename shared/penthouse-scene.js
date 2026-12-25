@@ -365,7 +365,7 @@
   // its underlined words are the ways on from there.
   function sayLine() {
     const line=document.getElementById('line-say');if(!line)return;
-    const say=extras?.isWiping()?'wipe':currentView==='computer'||currentView==='phone'?'desk':currentView,held=line.contains(document.activeElement);
+    const say=extras?.isWiping()?'wipe':extras?.isDeckOpen()?'record':currentView==='computer'||currentView==='phone'?'desk':currentView,held=line.contains(document.activeElement);
     line.querySelectorAll('[data-say]').forEach(p=>{p.hidden=p.dataset.say!==say;});
     // The pressed word is gone with its sentence, so keyboard focus moves on too.
     if(held&&document.activeElement.closest('[hidden]'))focusLine();

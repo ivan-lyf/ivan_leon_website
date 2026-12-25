@@ -128,6 +128,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     // Cold rain or a cool morning mists the panes; at noon they are clear until
     // someone breathes on them.
     function setMood(name) {
+      sheen.value = name === 'noon' ? .3 : 1;
       fogBase = name === 'noon' ? 0 : name === 'morning' ? .1 : .55; if (!state.wipe) fogGoal = fogBase;
       if (name === 'night') fogUniforms.uFogColor.value.set(.16, .19, .21); else fogUniforms.uFogColor.value.set(.72, .74, .74);
       audio?.setRain(name === 'night');
@@ -237,6 +238,16 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     const DECK_SCALE = 4, ARM_REST = .62;
     const tt = new T.Group(); tt.name = 'Turntable'; tt.position.set(-.68, 3.0, -.56); tt.rotation.y = .34; tt.scale.setScalar(DECK_SCALE);
     const parts = {};
+    // The high noon sun would bleach the wood, vinyl and steel to one pale sheen.
+    const sheen = { value: 1 };
+    function temperSheen(m) {
+      m.onBeforeCompile = shader => {
+        shader.uniforms.uSheen = sheen;
+        shader.fragmentShader = 'uniform float uSheen;\n' + shader.fragmentShader.replace('#include <aomap_fragment>',
+          '#include <aomap_fragment>\nreflectedLight.directSpecular *= uSheen; reflectedLight.indirectSpecular *= mix(1., uSheen, .5);');
+      };
+      m.customProgramCacheKey = () => 'turntable-sheen'; return m;
+    }
     if (ctx.turntable) {
       tt.add(ctx.turntable);
       ctx.turntable.traverse(o => {
@@ -245,6 +256,8 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
         own(o.geometry); const m = own(o.material), glass = m.name === 'glass';
         Object.values(m).forEach(t => { if (t?.isTexture) { own(t); t.anisotropy = 8; } });
         m.side = glass ? T.DoubleSide : T.FrontSide;
+        // The baked normals only add dents around the platter; the shapes are modelled.
+        m.normalMap = null; if (!glass) temperSheen(m);
         if (glass) { m.opacity = .16; m.depthWrite = false; }
         o.castShadow = !glass; o.receiveShadow = !glass;
       });
@@ -284,7 +297,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     if (parts.Platter) {
       const lift = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, flat = [-Math.PI / 2, 0, 0];
       const label = mesh(new T.RingGeometry(.0036, .0485, 64), std(0xffffff, .78, 0, Object.assign({ map: labelTex }, lift)), parts.Platter, [0, .1126, 0], flat);
-      const grooves = mesh(new T.RingGeometry(.0485, .1465, 96), std(0x050506, .26, 0, Object.assign({ envMapIntensity: .5, normalMap: grooveMap() }, lift)), parts.Platter, [0, .1126, 0], flat);
+      const grooves = mesh(new T.RingGeometry(.0485, .1465, 96), temperSheen(std(0x050506, .26, 0, Object.assign({ envMapIntensity: .5, normalMap: grooveMap() }, lift))), parts.Platter, [0, .1126, 0], flat);
       label.castShadow = grooves.castShadow = false;
     }
     // The strobe lamp beside the platter lights while the records are out.
@@ -300,29 +313,39 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     const crate = window.PROFILES?.[ctx.owner.key]?.nowPlaying || [];
     const tracks = crate.filter(t => /open\.spotify\.com\/track\/([A-Za-z0-9]+)/.test(t.url || ''));
     let track = 0, playing = false, controller = null, apiPromise = null, embedEl = null;
-    const deck = el('aside', 'room-ui'); deck.id = 'record-deck'; deck.hidden = true; document.body.append(deck);
-    deck.setAttribute('aria-label', ctx.owner.short + '’s records');
-    deck.innerHTML = `
-      <p class="deck-title" id="deck-title"></p><p class="deck-artist" id="deck-artist"></p>
-      <div class="deck-embed" id="deck-embed"></div>
-      <div class="deck-actions">
-        <button type="button" data-act="play">Play</button>
-        <button type="button" data-act="prev">Previous</button>
-        <button type="button" data-act="next">Next</button>
-        <button type="button" data-act="close">Put it away</button>
-      </div>`;
-    embedEl = deck.querySelector('#deck-embed');
-    deck.addEventListener('click', e => {
-      const act = e.target.closest('[data-act]')?.dataset.act;
-      if (act === 'prev') step(-1); else if (act === 'next') step(1); else if (act === 'play') togglePlay(); else if (act === 'close') closeDeck();
-    });
+    // The record speaks through the room's sentence (index.html, data-say="record").
+    // Spotify's player only makes the sound; it is shown if the browser insists on
+    // a press of its own play button.
+    const deck = el('div'); deck.id = 'record-deck'; deck.inert = true; (document.getElementById('room-line') || document.body).append(deck);
+    embedEl = el('div'); deck.append(embedEl);
+    const say = name => document.querySelector('[data-record="' + name + '"]');
+    let pending = false, blocked = false, waitTimer = 0, pauseTimer = 0;
+    [['play', togglePlay], ['next', () => step(1)], ['prev', () => step(-1)], ['close', () => closeDeck()], ['open', () => openDeck()]]
+      .forEach(([name, fn]) => { const b = say(name); if (b) ctx.on(b, 'click', fn); });
     function trackUri(t) { return 'spotify:track:' + t.url.match(/track\/([A-Za-z0-9]+)/)[1]; }
     function paintDeck() {
       const t = tracks[track]; if (!t) return;
-      deck.querySelector('#deck-title').textContent = t.title; deck.querySelector('#deck-artist').textContent = t.artist;
-      deck.querySelector('[data-act="play"]').textContent = playing ? 'Pause' : 'Play';
+      const write = (name, text) => { const n = say(name); if (n && n.textContent !== text) n.textContent = text; };
+      write('lead', blocked ? 'Press play on Spotify’s player to hear' : playing ? 'You’re hearing' : pending ? 'Putting on' : 'On the record player:');
+      write('title', t.title); write('artist', t.artist);
+      const link = say('title'); if (link) link.href = t.url;
+      write('play', playing || pending ? 'Pause it' : 'Play it');
+      write('close', playing ? 'let it play' : 'put it away');
+      const aside = say('aside'); if (aside) aside.hidden = !playing || state.deck;
+      const shown = blocked && state.deck; deck.classList.toggle('visible', shown); deck.inert = !shown;
       if (labelTrack !== track) { labelTrack = track; drawRecord(t); }
       audio?.setDuck(playing ? 1 : 0);
+    }
+    function setPlaying(on) {
+      clearTimeout(pauseTimer);
+      if (on) { clearTimeout(waitTimer); pending = blocked = false; }
+      playing = on; paintDeck();
+    }
+    // Asked to play: if no sound has started after a while, offer Spotify's own button.
+    function expectSound() {
+      pending = true; clearTimeout(waitTimer);
+      waitTimer = setTimeout(() => { if (pending) { pending = false; blocked = true; paintDeck(); } }, 6000);
+      paintDeck();
     }
     function loadApi() {
       if (apiPromise) return apiPromise;
@@ -347,29 +370,40 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       return loadApi().then(api => new Promise(resolve => {
         api.createController(host, { uri: trackUri(tracks[track]), width: '100%', height: 80, theme: 'dark' }, c => {
           controller = c;
-          c.addListener('playback_update', e => { const now = !e.data.isPaused; if (now !== playing) { playing = now; paintDeck(); } });
+          c.addListener('playback_update', e => {
+            if (!e.data.isPaused) { if (!playing) setPlaying(true); else clearTimeout(pauseTimer); return; }
+            // Changing records reports a brief pause; only a lasting one counts.
+            clearTimeout(pauseTimer); if (playing) pauseTimer = setTimeout(() => setPlaying(false), 900);
+          });
           resolve(c);
         });
       })).catch(() => { fallbackEmbed(); return null; });
     }
     function openDeck() {
-      if (!tracks.length) return;
-      state.deck = true; deck.hidden = false; requestAnimationFrame(() => deck.classList.add('visible'));
-      paintDeck(); return ensurePlayer();
+      if (!tracks.length || state.deck) return;
+      state.deck = true; paintDeck(); ctx.say(); return ensurePlayer();
     }
     function closeDeck() {
       if (!state.deck) return false;
-      state.deck = false; deck.classList.remove('visible'); setTimeout(() => { if (!state.deck) deck.hidden = true; }, 220);
-      paintDeck(); return true;
+      state.deck = false; if (pending) stopWaiting(); paintDeck(); ctx.say(); return true;
     }
+    function stopWaiting() { clearTimeout(waitTimer); pending = false; controller?.pause(); }
     function togglePlay() {
-      if (!state.deck) { openDeck(); }
-      ensurePlayer().then(c => { if (c) c.togglePlay(); else { playing = !playing; paintDeck(); } });
+      openDeck();
+      if (pending) { stopWaiting(); paintDeck(); return; }
+      if (playing) { controller?.pause(); setPlaying(false); return; }
+      expectSound();
+      ensurePlayer().then(c => {
+        if (!pending) return;
+        if (c) c.resume ? c.resume() : c.togglePlay();
+        else { clearTimeout(waitTimer); pending = false; blocked = true; paintDeck(); }
+      });
     }
     function step(d) {
       if (!tracks.length) return;
+      const go = playing || pending;
       track = (track + d + tracks.length) % tracks.length; paintDeck();
-      if (controller) { controller.loadUri(trackUri(tracks[track])); if (playing) controller.play(); }
+      if (controller) { controller.loadUri(trackUri(tracks[track])); if (go) { controller.play(); if (!playing) expectSound(); } }
       else if (embedEl.querySelector('iframe')) fallbackEmbed();
     }
     if (tracks.length) track = Math.floor(Math.random() * tracks.length);
@@ -398,7 +432,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
         return false;
       }
       if (e.repeat) return false;
-      if (state.deck && k === 'Enter') { togglePlay(); return true; }
+      if (state.deck && k === 'Enter' && !e.target.closest?.('button, a')) { togglePlay(); return true; }
       if (state.deck && k === ',') { step(-1); return true; }
       if (state.deck && k === '.') { step(1); return true; }
       switch (k.toLowerCase()) {
@@ -415,7 +449,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     if (audio) { paintSound(!audio.isMuted()); const off = audio.onChange(paintSound); timers.push({ off }); }
 
     /* ---------------------------------------------------- per frame */
-    let lastLightning = 0, lastComputer = false, lastNow = performance.now();
+    let lastLightning = 0, lastComputer = false, lastFlying = false, lastNow = performance.now();
     function update() {
       const now = performance.now(), dt = Math.min(.1, (now - lastNow) / 1000); lastNow = now;
       updateFocus(dt);
@@ -424,6 +458,8 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       if (spin && parts.Platter) parts.Platter.rotation.y -= dt * 3.49;
       armAngle += ((playing ? 0 : ARM_REST) - armAngle) * (1 - Math.exp(-dt * 4)); if (parts.Arm) parts.Arm.rotation.y = armAngle;
       led.material.emissiveIntensity = state.deck ? (playing ? 3 : 1.2) : 0;
+      // Walking off leaves the record on and gives the sentence back to the view.
+      const flying = ctx.isFlying(); if (flying && !lastFlying) closeDeck(); lastFlying = flying;
       const strike = city.getLightningIntensity?.() || 0;
       if (strike > .35 && lastLightning <= .35) audio?.thunder(strike);
       lastLightning = strike;
@@ -432,10 +468,10 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     }
     function dispose() {
       timers.forEach(t => (t.off ? t.off() : clearInterval(t)));
-      closeDeck(); controller?.destroy?.(); deck.remove();
+      clearTimeout(waitTimer); clearTimeout(pauseTimer); closeDeck(); controller?.destroy?.(); deck.remove();
       scene.remove(group); disposables.forEach(d => d.dispose?.());
     }
-    return { group, pick, onKey, update, dispose, setMood, isWiping: () => state.wipe, isBusy: () => !!(state.deck || state.wipe || state.focus), stats: () => ({ tracks: tracks.length, focus: state.focus?.kind || null }) };
+    return { group, pick, onKey, update, dispose, setMood, isWiping: () => state.wipe, isDeckOpen: () => state.deck, isBusy: () => !!(state.deck || state.wipe || state.focus), stats: () => ({ tracks: tracks.length, focus: state.focus?.kind || null }) };
   }
 
   window.PenthouseExtras = { patchGlass, attach, wallCoord };

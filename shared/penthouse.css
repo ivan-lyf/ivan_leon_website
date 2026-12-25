@@ -7,43 +7,40 @@ html.penthouse { color-scheme: dark; }
 .penthouse .room-ui[hidden] { display: none; }
 .penthouse .room-ui, .penthouse .room-ui *, .penthouse .room-dialog, .penthouse .room-dialog * { -webkit-font-smoothing: antialiased; font-smooth: auto; cursor: auto; }
 .penthouse .room-ui button, .penthouse button.room-ui, .penthouse .room-dialog button { cursor: pointer; }
-/* Layers: canvas 1, atmosphere 2, room UI 5, records 12, desktop 45, desktop close 46, dialogs 60. */
+/* Layers: canvas 1, atmosphere 2, room UI 5, desktop 45, desktop close 46, dialogs 60. */
 .penthouse .room-shade, .penthouse #loading::after { content: ''; position: fixed; inset: auto 0 0; height: 46vh; z-index: 2; pointer-events: none; background: linear-gradient(transparent, #060a0dc7); }
 /* Pale daytime floors and towers need a deeper shade to keep white text readable. */
 .penthouse:is([data-time=morning],[data-time=noon]) .room-shade,
 .penthouse:is([data-time=morning],[data-time=noon]) #loading::after { background: linear-gradient(transparent 20%, #15110d8f 62%, #15110dc4); }
 
 /* Every action in the room is a word in a sentence: underlined, nothing else. */
-.penthouse :is(#room-line, #record-deck, .room-dialog) button, .penthouse #room-back {
+.penthouse :is(#room-line, .room-dialog) button, .penthouse #room-line a, .penthouse #room-back {
   appearance: none; background: none; border: 0; border-radius: 0; margin: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left;
   text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; -webkit-tap-highlight-color: transparent;
 }
-.penthouse :is(#room-line, #record-deck, .room-dialog) button:hover, .penthouse #room-back:hover { text-decoration-thickness: 3px; }
+.penthouse :is(#room-line, .room-dialog) button:hover, .penthouse #room-line a:hover, .penthouse #room-back:hover { text-decoration-thickness: 3px; }
 .penthouse :is(button, a):focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 
 .penthouse #room-line { position: fixed; z-index: 5; left: 56px; right: 56px; bottom: 44px; display: flex; align-items: flex-end; justify-content: space-between; gap: 48px; pointer-events: none; transition: opacity .5s; }
-.penthouse #room-line button { pointer-events: auto; }
+.penthouse #room-line :is(button, a) { pointer-events: auto; }
 .penthouse #room-line p { margin: 0; }
 .penthouse .line-say { max-width: 760px; font-size: 31px; line-height: 48px; letter-spacing: -.01em; text-wrap: pretty; }
+/* Keep Chinese titles and names whole when the line wraps. */
+.penthouse [data-say=record] { word-break: keep-all; overflow-wrap: anywhere; }
 .penthouse .line-aside { flex: none; font-size: 17px; line-height: 48px; }
 .penthouse:is(.in-computer,.computer-transition) #room-line { opacity: 0; }
-.penthouse:is(.in-computer,.computer-transition) #room-line button { pointer-events: none; }
+.penthouse:is(.in-computer,.computer-transition) #room-line :is(button, a) { pointer-events: none; }
 
 .penthouse #room-tooltip { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; padding: 6px 11px; background: #fff; color: #101418; font-size: 15px; line-height: 20px; opacity: 0; }
 .penthouse #room-tooltip.visible { opacity: 1; }
 .penthouse canvas.wipe-mode { cursor: crosshair !important; }
 
-/* Records */
-.penthouse #record-deck { position: fixed; z-index: 12; right: 56px; bottom: 124px; width: min(340px, calc(100vw - 40px)); padding: 22px 24px 14px; background: #101418; color: #fff; opacity: 0; transition: opacity .2s; }
-.penthouse #record-deck.visible { opacity: 1; }
-.penthouse #record-deck p { margin: 0; }
-.penthouse .deck-title { font-size: 21px; line-height: 28px; }
-.penthouse .deck-artist { font-size: 16px; color: #bcc3c6; }
-.penthouse .deck-embed { margin: 14px 0 6px; min-height: 80px; }
-.penthouse .deck-embed iframe { display: block; border: 0; }
-.penthouse .deck-actions { display: flex; flex-wrap: wrap; gap: 0 20px; font-size: 16px; }
-.penthouse .deck-actions button { min-height: 44px; }
-.penthouse:is(.in-computer,.computer-transition,.room-loading) #record-deck { opacity: 0; pointer-events: none; }
+/* Records: Spotify's player, out of sight unless it needs a press of its own. */
+.penthouse #record-deck { position: absolute; left: 0; bottom: calc(100% + 16px); width: min(340px, 100%); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.penthouse #record-deck.visible { opacity: 1; pointer-events: auto; }
+/* A matching scheme keeps the browser from painting white behind its corners. */
+.penthouse #record-deck iframe { display: block; border: 0; color-scheme: light; }
+.penthouse:is(.in-computer,.computer-transition,.room-loading) #record-deck { pointer-events: none; }
 
 /* Computer */
 .penthouse #room-back { position: fixed; z-index: 46; top: 10px; left: 24px; min-height: 44px; font-size: 18px; color: #fff; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out; }
@@ -85,7 +82,6 @@ html.penthouse { color-scheme: dark; }
   .penthouse #room-line { left: 20px; right: 20px; bottom: 20px; flex-direction: column; align-items: flex-start; gap: 6px; }
   .penthouse .line-say { font-size: 24px; line-height: 44px; }
   .penthouse .line-aside { font-size: 16px; line-height: 44px; }
-  .penthouse #record-deck { right: 20px; bottom: 236px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .penthouse *, .penthouse *::before, .penthouse *::after { transition-duration: .01ms !important; animation: none !important; }
