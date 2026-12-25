@@ -158,8 +158,9 @@
   root.addEventListener('dragstart', e => e.preventDefault());
 
   /* ---------- status bar and clock ---------- */
-  function bar() {
-    return h('div', { class: 'bar' }, h('span', {}, PROFILES[OWNER].domain), h('span', { class: 'time' }),
+  // Shows the signed-in person's address; the lock screen shows the site's own.
+  function bar(id = person) {
+    return h('div', { class: 'bar' }, h('span', {}, PROFILES[id].domain), h('span', { class: 'time' }),
       h('span', { html: '<svg aria-hidden="true" width="26" height="12" fill="none" stroke="#fff" style="display:block"><path d="M.5.5h22v11H.5z"/><path d="M3 3h15v6H3z" stroke="none" fill="#fff"/><path d="M24.5 4v4"/></svg>' }));
   }
   function clockText() {
@@ -207,7 +208,7 @@
   // Tall and wide stills of the room; the stylesheet picks one by the window's shape.
   const still = shape => `url("${new URL(`shared/assets/phone/room-${window.PenthouseTime.now()}${shape}.webp`, document.baseURI)}")`;
   root.style.setProperty('--wall', still('')); root.style.setProperty('--wall-wide', still('-wide'));
-  const lock = h('section', { id: 'lock', class: 'layer', 'aria-label': 'Lock screen' }, bar(),
+  const lock = h('section', { id: 'lock', class: 'layer', 'aria-label': 'Lock screen' }, bar(OWNER),
     h('div', { class: 'clock gloss' }, h('b'), h('span')),
     h('div', { class: 'who gloss' }, h('p', {}, 'Who’s signing in?'), IDS.map(track),
       ROOM ? h('button', { type: 'button', class: 'put-down', onclick: () => ROOM.exitPhone() }, 'Back to the room') : null));
