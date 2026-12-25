@@ -9,8 +9,43 @@
 
   const projects = [
     {
+      id: "roomie", name: "Roomie", icon: "g-doc",
+      blurb: "“But will the couch fit?” Upload a floor plan and Roomie turns it into a 3D home you can fill from 2,900+ real IKEA.ca products, prices included. AI picks the furniture; plain geometry code decides where it goes, so nothing overlaps or blocks a door. Meatballs not included.",
+      stack: ["TypeScript", "React Three Fiber", "Hono", "Postgres", "Gemini API", "Claude API", "Python"],
+      info: "Web · live, still building",
+      links: [
+        { label: "Live site", href: "https://roomie-orpin-alpha.vercel.app" },
+        { label: "GitHub", href: "https://github.com/ivan-lyf/roomie" },
+      ],
+      shots: [
+        { src: "ivan/assets/projects/roomie-01.jpg", cap: "Couch: fits" },
+        { src: "ivan/assets/projects/roomie-02.jpg", cap: "The whole apartment in 3D" },
+        { src: "ivan/assets/projects/roomie-03.jpg", cap: "Checking the rooms it read from the plan" },
+      ],
+    },
+    {
+      id: "bindr", name: "Bindr", icon: "g-doc",
+      blurb: "Paste six lecture PDFs into a chatbot and watch it forget the first five. Bindr is a Mac menu bar app that turns your slides, PDFs and photos into a library your own Claude or ChatGPT can search, and it remembers which topics you keep getting wrong. Files are converted on your Mac, no API keys needed.",
+      stack: ["Swift 6", "SwiftUI", "AppKit", "MCP", "Vision OCR", "SQLite FTS5"],
+      info: "macOS · in development",
+      links: [{ label: "GitHub", href: "https://github.com/ivan-lyf/Bindr" }],
+      shots: [
+        { src: "ivan/assets/projects/bindr-01.png", cap: "Home: what to study next" },
+        { src: "ivan/assets/projects/bindr-02.png", cap: "A course, with today's weak spots" },
+        { src: "ivan/assets/projects/bindr-03.png", cap: "Bring your own AI" },
+      ],
+    },
+    {
+      id: "whistler-forecast", name: "Whistler Powder Forecast", icon: "g-doc",
+      blurb: "Generic weather apps don't really get mountains. This one learns how the big forecasts get Whistler wrong, then corrects them for snowfall, wind, freezing level and the all-important rain-or-snow question. It can even text you when the numbers look good. For research purposes, obviously.",
+      stack: ["Python", "LightGBM", "FastAPI", "Postgres", "Next.js", "Twilio"],
+      info: "Machine learning · 2026",
+      links: [{ label: "GitHub", href: "https://github.com/ivan-lyf/whistler_weather_forecast" }],
+      shots: [],
+    },
+    {
       id: "rate-my-dish", name: "Rate My Dish UBC", icon: "g-doc",
-      blurb: "Full-stack web app for UBC students to rate and comment on dining-hall dishes. It fetches the dining-hall menu daily to stay current, surfaces a leaderboard of top dishes across halls, and ships a custom chatbot to help you find something good to eat.",
+      blurb: "Dining-hall roulette, but with data. UBC students rate what's on the menu, which refreshes daily, and a leaderboard crowns the best dishes. Too hungry to scroll? There's a chatbot whose entire job is telling you what to eat.",
       stack: ["Next.js", "TypeScript", "Vercel", "LLM chatbot"],
       info: "Web · live",
       links: [{ label: "Live site", href: "https://rate-my-dish-ubc.vercel.app/" }],
@@ -23,7 +58,7 @@
     },
     {
       id: "cs2-tactics", name: "CS2 Tactics", icon: "g-doc",
-      blurb: "Collaborative mobile app that helps Counter-Strike 2 teams plan, visualize, and share strategies in real time — design tactical lineups, coordinate roles, and iterate together during prep sessions on a real-time backend.",
+      blurb: "For the friend who says “trust me, I have a strat” and draws it on a napkin. This is the napkin, upgraded: CS2 teams sketch plays on the map, share lineups and assign roles, all synced live.",
       stack: ["React Native", "Real-time backend", "Canvas"],
       info: "Mobile · in development",
       links: [{ label: "GitHub", href: "https://github.com/thomasc-0316/CS2" }],
@@ -36,25 +71,28 @@
     },
     {
       id: "gravity-sandbox", name: "GravitySandbox", icon: "g-doc",
-      blurb: "Qt Quick prototype for experimenting with 2D gravitational simulations. Bodies are integrated with a symplectic Euler solver for stable motion, trails visualize recent paths, and interactive canvas tools let you set up orbits quickly.",
-      stack: ["Qt Quick", "C++", "QML"],
-      info: "Simulation · 2024",
-      links: [{ label: "GitHub", href: "https://github.com/ivan-lyf/gravity_simulation" }],
+      blurb: "A tiny universe where I'm in charge of gravity. Fling planets around and watch them settle into orbit or, more often, slam into each other. The original is 2D in C++ and Qt; there's also a 3D rewrite in three.js.",
+      stack: ["C++", "Qt Quick", "QML", "three.js"],
+      info: "Simulation · 2025",
+      links: [
+        { label: "GitHub", href: "https://github.com/ivan-lyf/gravity_simulation" },
+        { label: "3D rewrite", href: "https://github.com/ivan-lyf/gravity_simulation/tree/rewrite" },
+      ],
       shots: [
         { src: "ivan/assets/projects/gravity-sandbox-01.png", cap: "Simulation view" },
       ],
     },
     {
       id: "fpga-market-data", name: "Live Market Data FPGA", icon: "g-doc",
-      blurb: "A real-time market-data pipeline running on a DE10-Lite FPGA. A Python WebSocket client streams live binary packets over UART into a SystemVerilog parser FSM, which decodes them on the board for low-latency processing.",
+      blurb: "A stock ticker, but unreasonably low-level. Python streams live Coinbase trades over UART to an FPGA, where a SystemVerilog state machine checks each one and puts the price on a 7-segment display. Your phone can do this too, but it doesn't have blinking LEDs.",
       stack: ["SystemVerilog", "Python", "UART", "DE10-Lite"],
       info: "Hardware · 2026",
-      links: [],
+      links: [{ label: "GitHub", href: "https://github.com/ivan-lyf/live_fpga_market_data_processor" }],
       shots: [],
     },
     {
       id: "unix-shell", name: "Unix Shell (crash)", icon: "g-doc",
-      blurb: "A Unix shell written from scratch in C with a REPL supporting foreground/background job execution via fork/execve and process groups. Implements job control (fg, bg, kill, jobs) and POSIX signal handlers (SIGINT, SIGTSTP, SIGCHLD), eliminating zombie processes.",
+      blurb: "A Unix shell written from scratch in C. It launches programs, juggles foreground and background jobs, survives Ctrl-C and reaps its own zombies. Yes, it's really called crash.",
       stack: ["C", "Linux", "POSIX", "Signals"],
       info: "Systems · 2025",
       links: [],
@@ -62,7 +100,7 @@
     },
     {
       id: "virtual-memory", name: "Virtual Memory System", icon: "g-doc",
-      blurb: "Virtual-to-physical address translation in C via a 3-level page-table walk, backed by a TLB cache with a miss fallback. Handles page faults and demand paging with LRU page replacement over a limited pool of physical frames.",
+      blurb: "Every program thinks it has the whole computer to itself. This C code keeps up the lie: a 3-level page table, a TLB to skip the slow lookups, and LRU eviction for when memory runs out.",
       stack: ["C", "Paging", "TLB", "LRU"],
       info: "Systems · 2025",
       links: [],
@@ -88,6 +126,48 @@
     { src: "ivan/assets/leanpub/leanpub-account.jpg", cap: "Account" },
   ];
 
+  /* ---------- jobs ----------
+     One source for the Experience window and the Terminal's experience/ files.
+     `story` paragraphs are plain text: no markup. `gallery` names a shots
+     array on the profile. */
+  const jobs = [
+    {
+      file: "amd.txt", company: "AMD", role: "Firmware Engineer Intern",
+      when: "May 2027 – Aug 2028 · Vancouver, BC",
+      story: [
+        "Up next: a 16-month firmware co-op. No war stories yet.",
+      ],
+    },
+    {
+      file: "apera-ai.txt", company: "Apera AI", role: "Software Engineer Intern",
+      when: "Aug – Dec 2026 · Vancouver, BC",
+      story: [
+        "Apera gives factory robots eyes so they can pick up parts. I cut about 8 seconds off every robot cycle by skipping photos it didn't need and switching the gripper while the arm was still moving. I also built the calibration that lets a robot cell survive a truck ride and still know where its arm is, to 0.01 mm.",
+        "Also: a new operator interface in Electron and React, robot drivers that build themselves in CI, and a dashcam that saves a 10-second clip whenever the cell stops unexpectedly.",
+      ],
+    },
+    {
+      file: "ruboss-leanpub.txt", company: "Ruboss (Leanpub)", role: "Software Engineer Intern",
+      when: "May – Aug 2026 · Vancouver, BC",
+      story: [
+        "Two engineers, seven weeks, 105 SwiftUI screens: that's Leanpub's first native iOS app, now on the App Store with 1,000+ downloads.",
+        "I also built live co-writing across web and iPhone (CRDTs, so nobody's sentence gets eaten) and an AI librarian that searches the real catalog instead of making books up.",
+      ],
+      links: [{ label: "App Store", href: "https://apps.apple.com/ca/app/leanpub/id913517110" }],
+      gallery: ["leanpubShots", "Leanpub iOS v3"],
+    },
+    {
+      file: "ubc-rocket.txt", company: "UBC Rocket", role: "Firmware Engineer",
+      when: "Sept 2025 – present · Vancouver, BC",
+      story: [
+        "We're building a drone that balances on its own thrust, like a broomstick on your palm. I write the STM32 firmware that keeps it upright: 1,000 motion readings a second, the PID control loop and the motor control.",
+        "I also built mission control in C++ and Qt, with live 3D attitude, a satellite map and PID tuning, plus the radio link that connects the two.",
+      ],
+      links: [{ label: "GitHub", href: "https://github.com/UBC-Rocket/thrust_vectoring_consolidated" }],
+      gallery: ["rocketShots", "Ground Control Station"],
+    },
+  ];
+
   /* ---------- document windows ----------
      One typeface throughout: Chicago for headings, Geneva (the .content
      default) for everything else. `.meta` is the one info-line style. */
@@ -95,7 +175,7 @@
     return `
       <h2>Yingfan (Ivan) Luo</h2>
       <p class="meta">3rd-year Computer Engineering (CPEN) @ UBC</p>
-      <p>I build software across the stack — from embedded firmware where code meets hardware, to modern web and mobile apps.</p>
+      <p>I like software at both ends of the stack: firmware that keeps a drone upright, and apps that people actually tap on. So far that has meant robots, a self-balancing drone, an App Store launch, and a frankly unnecessary amount of IKEA furniture.</p>
       <hr class="dotrule">
       <h3>What I do</h3>
       <p>
@@ -105,31 +185,23 @@
         → Retro computing enthusiast
       </p>
       <hr class="dotrule">
-      <p>Looking for Winter 2027 and Summer 2027 internships — reach out at <a href="mailto:${P.email}">${P.email}</a>.</p>`;
+      <p>Next stop: firmware at AMD, starting May 2027. Want to talk shop, or snowboards? I'm at <a href="mailto:${P.email}">${P.email}</a>.</p>`;
   }
 
   function experience(P, O) {
+    const jobHTML = (j) => `
+      <h3>${j.company} — ${j.role}</h3>
+      <p class="meta">${j.when}</p>
+      ${j.story.map((t) => `<p>${t}</p>`).join("")}
+      ${(j.links || []).map((l) => `<p><a href="${l.href}" target="_blank" rel="noopener">${l.label} →</a></p>`).join("")}
+      ${j.gallery ? galleryHTML(P[j.gallery[0]], j.gallery[1]) : ""}
+      <hr class="dotrule">`;
     return `
       <h2>Experience</h2>
       <hr class="rule">
-      <h3>Apera AI — Software Engineer Intern</h3>
-      <p class="meta">Sept 2026 – present · Vancouver, BC</p>
-      <p>On the C++ team building 4D vision software for industrial robotics — helping robots see and handle parts on real factory floors. Built cell localization for shipped work cells, solving a rigid-body transform between reference and measured planes so arm-to-cell calibration survives transport to 0.01 mm / 0.1°.</p>
-      <hr class="dotrule">
-      <h3>Ruboss — Software Engineer Intern</h3>
-      <p class="meta">Summer 2026 · Vancouver, BC</p>
-      <p>Shipped Leanpub's first native iOS app to the App Store in 7 weeks as one of two engineers — 105 screens covering reading, publishing, pricing, and sales in SwiftUI over a GraphQL API, plus real-time collaborative editing with CRDTs (Yjs) synced live across web and iOS. Also built an LLM catalog assistant that answers “find me a book on X” over the live catalog, and GitHub-backed books that publish straight from a repo.</p>
-      <p><a href="https://apps.apple.com/ca/app/leanpub/id913517110" target="_blank" rel="noopener">App Store →</a></p>
-      ${galleryHTML(P.leanpubShots, "Leanpub iOS v3")}
-      <hr class="dotrule">
-      <h3>UBC Rocket — Embedded Software Engineer</h3>
-      <p class="meta">Thrust Vector Control · 2025–present · Vancouver, BC</p>
-      <p>Built the flight team's ground control station in C++/Qt, rendering 100+ Hz telemetry with live 3D attitude and a satellite map. On the firmware side: non-blocking STM32 drivers delivering a jitter-free 1 kHz IMU pipeline, a COBS-framed Protobuf radio link, and the controls team's PID flight-control law guarded by a 30-test CTest harness.</p>
-      <p><a href="https://github.com/UBC-Rocket/thrust_vectoring_consolidated" target="_blank" rel="noopener">GitHub →</a></p>
-      ${galleryHTML(P.rocketShots, "Ground Control Station")}
-      <hr class="dotrule">
+      ${jobs.map(jobHTML).join("")}
       <h3>Education</h3>
-      <p class="meta">B.A.Sc. Computer Engineering — University of British Columbia · GPA 3.9/4.0 (87%) · Expected December 2028</p>`;
+      <p class="meta">B.A.Sc. Computer Engineering — University of British Columbia · GPA 3.9/4.0 (87%) · Expected 2029</p>`;
   }
 
   function resume(P, O) {
@@ -140,18 +212,19 @@
       <p class="meta">Vancouver, BC · ${P.domain}<br>${P.email} · 778-228-6477</p>
       <hr class="dotrule">
       <h3>Experience</h3>
-      <p>• Apera AI — Software Engineer Intern (2026–present)<br>• Ruboss (Leanpub) — Software Engineer Intern (Summer 2026)<br>• UBC Rocket — Embedded Software Engineer (2025–present)</p>
+      <p>• AMD — Firmware Engineer Intern (incoming, May 2027 – Aug 2028)<br>• Apera AI — Software Engineer Intern (Aug – Dec 2026)<br>• Ruboss (Leanpub) — Software Engineer Intern (May – Aug 2026)<br>• UBC Rocket — Firmware Engineer (Sept 2025 – present)</p>
+      <h3>Education</h3>
+      <p>UBC — B.A.Sc. Computer Engineering · GPA 3.9/4.0 (87%) · Expected 2029</p>
       <h3>Projects</h3>
-      <p>• Rate My Dish UBC · CS2 Tactics · GravitySandbox<br>• Live Market Data FPGA · Unix Shell (C) · Virtual Memory System (C)</p>
+      <p>• Roomie — floor plan in, furnished 3D home out<br>• Plenty more in the Projects folder</p>
       <h3>Skills</h3>
       <p>
-        <span class="tag">C</span><span class="tag">C++</span><span class="tag">Python</span>
-        <span class="tag">Java</span><span class="tag">JavaScript</span><span class="tag">TypeScript</span>
-        <span class="tag">Swift</span><span class="tag">Ruby</span><span class="tag">SystemVerilog</span>
-        <span class="tag">ARM Asm</span><span class="tag">React</span><span class="tag">Next.js</span>
-        <span class="tag">Remix</span><span class="tag">Node.js</span><span class="tag">SwiftUI</span>
-        <span class="tag">Rails</span><span class="tag">GraphQL</span><span class="tag">Qt</span>
-        <span class="tag">STM32</span><span class="tag">Protobuf</span><span class="tag">Git</span>
+        <span class="tag">C</span><span class="tag">C++</span><span class="tag">Python</span><span class="tag">TypeScript</span>
+        <span class="tag">Swift</span><span class="tag">SystemVerilog</span><span class="tag">ARM Assembly</span><span class="tag">React</span>
+        <span class="tag">Next.js</span><span class="tag">Electron</span><span class="tag">Node.js</span><span class="tag">SwiftUI</span>
+        <span class="tag">GraphQL</span><span class="tag">Qt</span><span class="tag">Protobuf</span><span class="tag">three.js</span>
+        <span class="tag">Git/GitHub</span><span class="tag">GitHub Actions</span><span class="tag">Docker</span><span class="tag">Postgres</span>
+        <span class="tag">Claude Code</span><span class="tag">Xcode</span><span class="tag">Linux</span>
       </p>
       <div style="text-align:center;margin-top:16px;">
         <a class="mac-btn default" href="ivan/assets/resume/Ivan_Luo_Resume.pdf" download="Ivan_Luo_Resume.pdf" target="_blank" rel="noopener" style="text-decoration:none;display:inline-block;">Download PDF…</a>
@@ -262,6 +335,19 @@
     return lines.join("\n");
   }
 
+  function jobFile(j) {
+    const lines = [underline(j.company + " — " + j.role), "", j.when];
+    j.story.forEach((t) => lines.push("", t));
+    if (j.links) lines.push("", ...j.links.map((l) => l.label + ": " + l.href));
+    return lines.join("\n");
+  }
+
+  function jobsDir() {
+    const d = {};
+    jobs.forEach((j) => { d[j.file] = jobFile(j); });
+    return d;
+  }
+
   function projectsDir() {
     const d = {};
     projects.forEach((p) => { d[slug(p.name) + ".txt"] = projectFile(p); });
@@ -298,24 +384,25 @@
           "",
           "3rd-year Computer Engineering (CPEN) at UBC, in Vancouver.",
           "",
-          "I build software across the stack — from embedded firmware where",
-          "code meets hardware, to modern web and mobile apps.",
+          "I like software at both ends of the stack: firmware that keeps a",
+          "drone upright, and apps that people actually tap on.",
           "",
           "  - Real-time and embedded systems (STM32)",
           "  - Flight-control and sensor pipelines",
           "  - Full-stack web and mobile applications",
           "  - Retro computing enthusiast",
           "",
-          "Open to internship opportunities.",
+          "Next stop: firmware at AMD, starting May 2027.",
         ].join("\n"),
         "skills.txt": [
           underline("Technical skills"),
           "",
-          "Languages   C, C++, Java, JavaScript, TypeScript, Python, Ruby,",
-          "            Swift, SystemVerilog, ARM Assembly",
-          "Frameworks  React, Next.js, Remix, Node.js, SwiftUI,",
-          "            Ruby on Rails, GraphQL, Qt, Protobuf",
-          "Tools       Git/GitHub, Claude Code, Xcode, Linux, CTest",
+          "Languages   C, C++, Python, TypeScript, Swift, SystemVerilog,",
+          "            ARM Assembly",
+          "Frameworks  React, Next.js, Electron, Node.js, SwiftUI,",
+          "            GraphQL, Qt, Protobuf, three.js",
+          "Tools       Git/GitHub, GitHub Actions, Docker, Postgres,",
+          "            Claude Code, Xcode, Linux",
         ].join("\n"),
         "contact.txt": [
           underline("Get in touch"),
@@ -327,79 +414,17 @@
           "Site      ivanluo.xyz",
         ].join("\n"),
         experience: {
-          "apera-ai.txt": [
-            underline("Apera AI Inc. — Software Engineer Intern"),
-            "",
-            "Sept 2026 – present · Vancouver, BC",
-            "",
-            "On the C++ team building 4D vision software for industrial",
-            "robotics — helping robots see and handle parts on real factory",
-            "floors.",
-            "",
-            "  - Built cell localization for shipped robotic work cells:",
-            "    computed a rigid-body transform between reference and",
-            "    measured planes defined by three calibration boards,",
-            "    restoring arm-to-cell calibration after transport to",
-            "    0.01 mm / 0.1 degree accuracy.",
-            "  - Fixed inaccurate calibration progress reporting in the",
-            "    cell's HMI by refactoring legacy code to weight progress",
-            "    by per-task step counts rather than assuming uniform",
-            "    task durations.",
-          ].join("\n"),
-          "ruboss-leanpub.txt": [
-            underline("Ruboss Technology Corporation (Leanpub)"),
-            "",
-            "Software Engineer Intern · May 2026 – Aug 2026 · Vancouver, BC",
-            "",
-            "  - Shipped Leanpub's first native iOS app to the App Store in",
-            "    7 weeks as one of two engineers: 105 screens covering",
-            "    reading, book publishing, pricing, and sales, built in",
-            "    SwiftUI over a GraphQL API. 1,000+ downloads.",
-            "  - Built real-time collaborative editing so co-authors can",
-            "    write a book together with live sync across web and iOS,",
-            "    using CRDTs (Yjs) over Rails ActionCable; ported Yjs's",
-            "    binary sync protocol to Swift.",
-            "  - Built an AI catalog assistant for leanpub.com that answers",
-            "    natural-language requests like \"find me a book on X\",",
-            "    powered by a tool-calling LLM pipeline over the live catalog.",
-            "  - Launched GitHub-backed books: authors connect a repository",
-            "    and Leanpub publishes from it, with automated repo",
-            "    provisioning, ownership transfer, and hardened,",
-            "    injection-safe input validation.",
-          ].join("\n"),
-          "ubc-rocket.txt": [
-            underline("UBC Rocket — Thrust Vector Control"),
-            "",
-            "Embedded Software Engineer · Sept 2025 – present · Vancouver, BC",
-            "",
-            "  - Built the flight team's ground control station in C++ and",
-            "    Qt, rendering 100+ Hz telemetry with live 3D attitude",
-            "    visualization and a satellite-view map.",
-            "  - Designed non-blocking STM32 firmware (SPI) delivering a",
-            "    jitter-free 1 kHz IMU data pipeline, meeting the timing",
-            "    budget the attitude-control loop depended on.",
-            "  - Built a bidirectional radio link with COBS-encoded message",
-            "    framing and an updated Protobuf schema, plus CSV packet",
-            "    logging that enabled post-flight analysis of command and",
-            "    telemetry data.",
-            "  - Implemented the controls team's PID flight-control law from",
-            "    spec and built a ground-station tuning page with saved gain",
-            "    presets, guarded by a 30-test CTest regression harness.",
-            "  - Developed and tuned ESC/motor-control firmware and built a",
-            "    Python data-collection pipeline measuring force/torque vs.",
-            "    thrust %, enabling thrust-performance validation and tuning.",
-          ].join("\n"),
+          ...jobsDir(),
           "education.txt": [
             underline("Education"),
             "",
             "University of British Columbia — Vancouver, BC",
             "B.A.Sc. Computer Engineering",
             "GPA 3.9/4.0 (87%)",
-            "Expected December 2028",
+            "Expected 2029",
             "",
-            "Relevant coursework: Computing Systems, Software Construction,",
-            "Data Structures and Algorithms, Computer Architecture,",
-            "Operating Systems.",
+            "Relevant coursework: Data Structures and Algorithms,",
+            "Operating Systems, Computer Architecture.",
           ].join("\n"),
         },
         projects: projectsDir(),
@@ -673,7 +698,7 @@
     { id: "about", doc: "about", label: "About Me", glyph: "g-doc", x: 24, y: 14,
       title: "About Me", info: "About · 24K", size: { w: 360, h: 300 } },
     { id: "projects", kind: "folder", label: "Projects", glyph: "g-folder", x: 24, y: 120,
-      title: "Projects", info: "6 items · 144K in folder", size: { w: 330, h: 280 } },
+      title: "Projects", info: "9 items · 216K in folder", size: { w: 330, h: 280 } },
     { id: "experience", doc: "experience", label: "Experience", glyph: "g-doc", x: 24, y: 226,
       title: "Experience", info: "Experience · 24K", size: { w: 380, h: 360 } },
     { id: "sidehustle", kind: "folder", items: sideHustle, label: "Side Hustle", glyph: "g-folder", x: 24, y: 332,
