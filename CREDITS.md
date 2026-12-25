@@ -60,3 +60,8 @@ The room's sentence is set in Hanken Grotesk (SIL Open Font License 1.1), loaded
 ### Turntable
 
 The record player on the desk is ["Vinyl player Pioneer"](https://sketchfab.com/3d-models/vinyl-player-pioneer-47464eb76e604e688eae007fe8a7fa62) by [ugarychev](https://sketchfab.com/ugarychev), modelled on the Pioneer XL-A700S and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The GLB was retrieved on 2026-12-25 from the [Objaverse](https://huggingface.co/datasets/allenai/objaverse) mirror of Sketchfab. Changes: `artwork/turntable/prepare.py` separates the platter, tonearm and lid so they can move and re-encodes the textures at a smaller size; the site adds its own record label, groove relief and lamp. Pioneer is a trademark of its owner, who is not affiliated with this site.
+
+
+### Desk phone
+
+The phone on the desk is ["Low Poly iPhone 1st Gen"](https://sketchfab.com/3d-models/low-poly-iphone-1st-gen-87547e78765b4407b0348497fca12d1c) by [Macky](https://sketchfab.com/mackydesign), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Blender file was downloaded from Sketchfab by the site owner on 2026-12-25. Changes: `artwork/phone/prepare.py` converts it to GLB at real size, paints the home screen and the logo out of its picture and re-encodes it; the site adds its own live screen. iPhone is a trademark of Apple Inc., which is not affiliated with this site.

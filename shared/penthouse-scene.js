@@ -45,6 +45,9 @@
   let currentView = 'room', lastFocus, oldPose, screenDirty = true, refreshing = false;
   let screenBounds, computerBlend = 0, backdropBlend = 0, computerAlignment = 0;
   let textureTimer, elapsed = 0, disposed = false;
+  // The desk phone (penthouse-phone.js) shares the computer's flight, focus and exit
+  // rules; `device` says which of the two the visitor is in or on the way to.
+  let deskPhone = null, device = 'computer', phoneView = 0, phoneFrom = null;
   const clock = new T.Clock();
   const cleanups = [], lights = {};
   const stormWhite = new T.Color(0xe9f1ff);
@@ -182,10 +185,13 @@
   }
   async function loadPenthouse() {
     const loader=new T.GLTFLoader();
+    const phoneModel=new Promise(resolve=>new T.GLTFLoader().load('shared/assets/models/phone/iphone.glb',g=>resolve(g.scene),undefined,error=>{console.warn('Phone model unavailable',error);resolve(null);}));
     const gltf=await new Promise((resolve,reject)=>loader.load('shared/assets/models/penthouse/penthouse-v2.glb?v=20261021-chair',resolve,event=>{
       if(event.total)arrival?.progress('room', .8*event.loaded/event.total);
     },reject));
     if(disposed)return;
+    const handset=await phoneModel;if(disposed)return;
+    deskPhone=window.PenthousePhone?.create(T,{model:handset,mood,owner,anisotropy:Math.min(8,renderer.capabilities.getMaxAnisotropy())})||null;
     arrival?.progress('room',.82);
     const textureLoader=new T.TextureLoader();
     const bounceMaps=await Promise.all(['room','furniture'].map(category=>new Promise((resolve,reject)=>textureLoader.load(`shared/assets/models/penthouse/indirect-${category}.png`,texture=>{texture.flipY=false;texture.encoding=T.LinearEncoding;texture.generateMipmaps=false;texture.minFilter=T.LinearFilter;resolve(texture);},undefined,reject))));
@@ -241,6 +247,9 @@
       if(name.startsWith('SCREEN_SURFACE')){screen=node;node.material=screenMaterial();node.castShadow=false;hotspot(node,'Use the computer',enterComputer);}
       for(const kind of Object.keys(measured))if(name.startsWith(kind.toUpperCase()+'_'))measured[kind].expandByObject(node);
     });
+    // Added after the pass above, which prepares only the authored furniture. The
+    // room model is scaled by four; attach keeps the phone's own world size.
+    if(deskPhone){hotspot(deskPhone.group,'Pick up the phone',enterPhone);scene.add(deskPhone.group);deskPhone.group.updateMatrixWorld(true);model.attach(deskPhone.group);}
     if(!screen)throw new Error('The room model is missing its interactive screen.');
     workstation.adoptScreen(screenTexture);
     screenBounds=new T.Box3().setFromObject(screen);
@@ -356,7 +365,7 @@
   // its underlined words are the ways on from there.
   function sayLine() {
     const line=document.getElementById('line-say');if(!line)return;
-    const say=extras?.isWiping()?'wipe':currentView==='computer'?'desk':currentView,held=line.contains(document.activeElement);
+    const say=extras?.isWiping()?'wipe':currentView==='computer'||currentView==='phone'?'desk':currentView,held=line.contains(document.activeElement);
     line.querySelectorAll('[data-say]').forEach(p=>{p.hidden=p.dataset.say!==say;});
     // The pressed word is gone with its sentence, so keyboard focus moves on too.
     if(held&&document.activeElement.closest('[hidden]'))focusLine();
@@ -406,17 +415,18 @@
     screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');
     document.getElementById('room-tooltip').classList.remove('visible');
     renderer.domElement.style.cursor='default';
+    root.classList.toggle('at-phone',device==='phone');
     roomBack.focus({preventScroll:true});
   }
   function clearComputer() {
     inComputer=false;computerBlend=0;backdropBlend=0;computerAlignment=0;setDesktopAmbient(false);
-    root.classList.remove('in-computer','computer-transition');
+    root.classList.remove('in-computer','computer-transition','at-phone');deskPhone?.setOpen(false);phoneView=0;
     screenHost.classList.remove('is-open');screenHost.style.cssText='';
     screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');computerBackdrop.style.opacity='';
     roomChrome.forEach(el=>el.inert=false);screenDirty=true;
   }
   function restoreRoomFocus() {
-    if(lastFocus?.isConnected&&lastFocus!==document.body&&!lastFocus.closest('#screen-host,[hidden]'))lastFocus.focus({preventScroll:true});
+    if(lastFocus?.isConnected&&lastFocus!==document.body&&!lastFocus.closest('#screen-host,#phone-host,[hidden]'))lastFocus.focus({preventScroll:true});
     else focusLine();
   }
   function startFlight(destination,options={}) {
@@ -424,13 +434,19 @@
     // Flush orbit momentum only while in orbit mode: its four-unit minimum must
     // never push the close-up camera backwards during the screen handoff.
     controls.enabled=false;
-    flight={start:performance.now(),duration:options.computer==='enter'?1450:options.computer==='exit'?1000:1250,
+    flight={start:performance.now(),duration:options.phone?(options.computer==='enter'?2000:1500):options.computer==='enter'?1450:options.computer==='exit'?1000:1250,
       from:camera.position.clone(),fromTarget:controls.target.clone(),to:destination.position,target:destination.target,...options};
     if(reduced)finishFlight();
   }
   function finishFlight() {
     if(!flight)return;
     const done=flight;flight=null;
+    if(done.phone&&done.computer==='enter'){
+      phoneView=1;deskPhone.place(camera,1,phoneFrom);deskPhone.show(camera,1);controls.target.copy(phoneFrom.target);
+      inComputer=true;root.classList.add('in-computer');root.classList.remove('computer-transition');deskPhone.setOpen(true);
+      if(window.history.state?.phone!==true)window.history.pushState({phone:true},'');
+      done.after?.();return;
+    }
     camera.position.copy(done.to);controls.target.copy(done.target);camera.lookAt(controls.target);
     if(done.computer==='enter'){
       inComputer=true;controls.enabled=false;setDesktopAmbient(true);root.classList.add('in-computer');root.classList.remove('computer-transition');
@@ -450,11 +466,35 @@
   function goTo(name,after) {
     if(!ready||!presets[name])return;
     if(name==='computer'){enterComputer();return;}
+    if(name==='phone'){enterPhone();return;}
     if(inComputer||flight?.computer){leaveComputer({ ...pose(name),view:name },after);return;}
     selectView(name);startFlight(pose(name),{after});
   }
+  function outerPose(position,target) {
+    const quaternion=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().lookAt(position,target,new T.Vector3(0,1,0)));
+    return {position:position.clone(),target:target.clone(),quaternion};
+  }
+  function enterPhone() {
+    if(!ready||!deskPhone||inComputer||flight?.computer==='enter')return;
+    if(flight?.computer==='exit'){if(flight.phone)flyToPhone();return;}
+    lastFocus=document.activeElement;
+    phoneFrom=outerPose(camera.position,controls.target);phoneView=0;
+    oldPose={position:phoneFrom.position,target:phoneFrom.target,view:currentView};
+    device='phone';deskPhone.load();deskPhone.lock();flyToPhone();
+  }
+  function flyToPhone() {
+    prepareComputer();selectView('phone');
+    startFlight({position:phoneFrom.position,target:phoneFrom.target},{computer:'enter',phone:true,fromView:phoneView});
+  }
+  // Leaving by any route also uses up the history entry, unless an app is still
+  // open on the phone and holds a newer one.
+  function exitPhone() {
+    if(device!=='phone'||!inComputer&&!flight?.computer)return;
+    leaveComputer();
+  }
   function enterComputer() {
-    if(!ready||inComputer||flight?.computer==='enter')return;
+    if(!ready||inComputer||flight?.computer==='enter'||flight?.phone)return;
+    device='computer';
     if(flight?.computer==='exit'){
       // Reversing keeps the current camera and overlay instead of restarting them.
       const fromBlend=computerBlend,fromBackdrop=backdropBlend,fromAlignment=computerAlignment;
@@ -469,6 +509,12 @@
   function leaveComputer(destination,after) {
     if(flight?.computer==='exit'&&!destination)return;
     const target=destination||oldPose||{...pose('room'),view:'room'};
+    if(device==='phone'){
+      if(inComputer&&window.history.state?.phone===true)window.history.back();
+      inComputer=false;root.classList.remove('in-computer');deskPhone.setOpen(false);deskPhone.show(camera,phoneView);
+      phoneFrom=outerPose(target.position,target.target);
+      prepareComputer();selectView(target.view);startFlight(target,{computer:'exit',phone:true,fromView:phoneView,after});return;
+    }
     const fromBlend=computerBlend,fromBackdrop=backdropBlend,fromAlignment=computerAlignment;
     inComputer=false;root.classList.remove('in-computer');screenHost.classList.remove('is-open');
     prepareComputer();screenDirty=true;refreshScreen(true);selectView(target.view);
@@ -488,6 +534,11 @@
     computerAlignment=alignment;
     drawComputer(blendRect(projectedScreenRect(),computerRect(),alignment),opacity,backdrop);
   }
+  // The room holds still behind an open phone, so redraw it once by hand.
+  function resizePhone() {
+    deskPhone.place(camera,phoneView,phoneFrom);deskPhone.show(camera,phoneView);
+    if(composer)composer.render(0);else renderer.render(scene,camera);
+  }
   function toggleCeiling() { setCeiling(!lightOn); }
   function setCeiling(on) {
     lightOn=on;
@@ -506,7 +557,7 @@
   };
   function setMood(name) {
     if(!MOODS[name])name=mood;mood=name;const m=MOODS[name];root.dataset.time=name;
-    city.setMood(name);weather?.setMood(name);if(weather)weather.group.visible=name==='night';extras?.setMood(name);
+    city.setMood(name);weather?.setMood(name);if(weather)weather.group.visible=name==='night';extras?.setMood(name);deskPhone?.setMood(name);
     scene.fog.color.set(m.fog).convertSRGBToLinear();scene.fog.density=m.density;
     lights.hemi.color.set(m.hemi[0]);lights.hemi.groundColor.set(m.hemi[1]);lights.hemi.intensity=m.hemi[2];
     lights.sun.color.set(m.sun[0]);lights.sun.intensity=m.sun[1];lights.sun.position.set(...m.sun[2]);
@@ -593,6 +644,8 @@
     on(window,'blur',()=>{down=null;clearHoverFeedback();tip.classList.remove('visible');});
     document.querySelectorAll('[data-view]').forEach(b=>on(b,'click',()=>goTo(b.dataset.view)));
     document.querySelectorAll('[data-enter-computer]').forEach(b=>on(b,'click',enterComputer));on(document.getElementById('room-back'),'click',()=>exitComputer());
+    document.querySelectorAll('[data-enter-phone]').forEach(b=>on(b,'click',enterPhone));
+    on(window,'popstate',e=>{if(e.state?.phone===true)enterPhone();else if(device==='phone'&&inComputer)exitPhone();});
     on(document.getElementById('motion-toggle'),'click',toggleMotion);
     const help=document.getElementById('room-help');const openHelp=()=>{if(!help.open)help.showModal();};on(document.getElementById('help-close'),'click',()=>help.close());
     on(window,'keydown',e=>{
@@ -601,7 +654,7 @@
       if(inComputer||flight?.computer||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)||e.metaKey||e.ctrlKey||e.altKey)return;
       if(e.key==='?'){e.preventDefault();openHelp();return;}
       if(extras?.onKey(e)){e.preventDefault();clearHoverFeedback();tip.classList.remove('visible');return;}
-      const key=e.key.toLowerCase();const actions={c:enterComputer,'1':()=>goTo('room'),'2':()=>goTo('desk'),'3':()=>goTo('city'),l:toggleCeiling,n:toggleMotion,r:()=>goTo('room')};
+      const key=e.key.toLowerCase();const actions={c:enterComputer,p:enterPhone,'1':()=>goTo('room'),'2':()=>goTo('desk'),'3':()=>goTo('city'),l:toggleCeiling,n:toggleMotion,r:()=>goTo('room')};
       if(actions[key]){e.preventDefault();actions[key]();}
       if(key.startsWith('arrow')){e.preventDefault();clearHoverFeedback();takeOver();controls.nudge(key==='arrowleft'?.09:key==='arrowright'?-.09:0,key==='arrowup'?.06:key==='arrowdown'?-.06:0);}
     });
@@ -611,7 +664,7 @@
     on(window,'blur',()=>workstation?.releaseKeys());
     const observer=new MutationObserver(()=>{screenDirty=true;});observer.observe(screenElement,{childList:true,subtree:true,attributes:true,characterData:true});cleanups.push(()=>observer.disconnect());
     textureTimer=setInterval(refreshScreen,1800);
-    on(window,'resize',()=>{clearHoverFeedback();weather?.resize(innerWidth,innerHeight);resizePostprocessing();camera.fov=innerWidth<700?58:52;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(renderPixelRatio());if(inComputer)layoutComputer();else if(flight?.computer==='enter'){const p=computerPose();flight.to=p.position;flight.target=p.target;}});
+    on(window,'resize',()=>{clearHoverFeedback();weather?.resize(innerWidth,innerHeight);resizePostprocessing();camera.fov=innerWidth<700?58:52;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(renderPixelRatio());if(device==='phone'&&(inComputer||flight?.computer))resizePhone();else if(inComputer)layoutComputer();else if(flight?.computer==='enter'){const p=computerPose();flight.to=p.position;flight.target=p.target;}});
     on(reducedQuery,'change',e=>{reduced=e.matches;if(reduced&&moving)toggleMotion();if(reduced)finishFlight();});
     on(document,'visibilitychange',()=>{clearHoverFeedback();clock.getDelta();if(!document.hidden)lastFrame=0;});
     on(canvas,'webglcontextlost',e=>{e.preventDefault();showError('The graphics connection paused. Reload to return to the room.');});
@@ -640,6 +693,10 @@
     const dt=Math.min(clock.getDelta(),.1);if(moving)elapsed+=dt;
     if(flight){
       const p=Math.min(1,(now-flight.start)/flight.duration);
+      if(flight.phone){
+        phoneView=T.MathUtils.lerp(flight.fromView,flight.computer==='enter'?1:0,p);
+        deskPhone.place(camera,phoneView,phoneFrom);deskPhone.show(camera,phoneView);
+      }else{
       let e=flight.computer?p*p*p*(p*(p*6-15)+10):p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
       if(flight.computer){
         // A proportional distance change gives the monitor a steady apparent
@@ -650,6 +707,7 @@
       }
       camera.position.lerpVectors(flight.from,flight.to,e);controls.target.lerpVectors(flight.fromTarget,flight.target,e);camera.lookAt(controls.target);
       if(flight.computer)updateComputerFlight(p);
+      }
       if(p===1)finishFlight();
     }
     if(!flight&&!inComputer)controls.update(dt);extras?.update();workstation?.update(elapsed);city.update(elapsed,moving&&!reduced);updateStormLighting(city.getLightningIntensity());const hologramLight=city.getHologramLight();weather?.setHologramLight(hologramLight?{...hologramLight,strength:hologramLight.intensity}:null);weather?.update(elapsed);if(probeDirty)refreshRoomProbe();weather?.capture(renderer,scene,camera,[floorReflection]);if(composer)composer.render(dt);else renderer.render(scene,camera);
@@ -717,6 +775,8 @@
             // while hidden or frame-gated, without revealing an unfinished view.
             cancelAnimationFrame(frame);frame=requestAnimationFrame(firstFrame);return;
           }
+          // Fetch the phone once the room is up, so picking it up never waits.
+          if(deskPhone)setTimeout(()=>{if(!disposed)deskPhone.load();},1200);
           if(arrival)arrival.finish();else{const loading=document.getElementById('loading');loading.style.display='none';}
         } catch(error) {
           cancelAnimationFrame(frame);frame=0;
@@ -729,7 +789,7 @@
     } catch(error) { console.error('Penthouse scene failed',error);showError('This browser could not open the 3D room. Your desktop is still available.'); }
   }
   function dispose() {
-    disposed=true;arrival?.dispose();extras?.dispose();extras=null;flight=null;clearComputer();cancelAnimationFrame(frame);clearInterval(textureTimer);cleanups.forEach(fn=>fn());
+    disposed=true;arrival?.dispose();extras?.dispose();extras=null;flight=null;clearComputer();deskPhone?.dispose();cancelAnimationFrame(frame);clearInterval(textureTimer);cleanups.forEach(fn=>fn());
     // The workstation owns its generated resources; the live desktop texture
     // belongs to this scene. Release it before cleanup.
     if(workstation){workstation.dispose();screenTexture?.dispose();}
@@ -737,5 +797,5 @@
     controls?.dispose();city?.dispose();weather?.dispose();bloomPass?.dispose();outputPass?.material.dispose();fxaaPass?.material.dispose();composer?.renderTarget1.dispose();composer?.renderTarget2.dispose();probeTarget?.dispose();probeMap?.dispose();floorReflection?.getRenderTarget().dispose();
     const geometries=new Set(),materials=new Set(),textures=new Set();scene?.traverse(o=>{if(o.geometry)geometries.add(o.geometry);[].concat(o.material||[]).forEach(m=>{materials.add(m);for(const value of Object.values(m)){if(value?.isTexture)textures.add(value);}});});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer?.dispose();
   }
-  window.PenthouseScene={init,enterComputer,exitComputer,goTo,setMood,dispose,getStatus:()=>({ready,extras:extras?.stats()||null,modelLoaded,modelMetrics,workstation:workstation?.getStats(),city:city?.getStats?.(),weather:!!weather,mood,lightOn,moving,view:currentView,inComputer,transition:flight?.computer||null,lite,rendering:{pixelRatio:renderer?.getPixelRatio(),hdr:hdrEnabled,qualityTier,quality:quality.name,forced:forcedQuality!==null,monitor:{samples:frameSamples.length,slowFor:slowSince?Math.round(performance.now()-slowSince):0,warmup:Math.max(0,Math.round(monitorFrom-performance.now()))}},look:controls?.getState?.(),drawCalls:renderer?.info.render.calls})};
+  window.PenthouseScene={init,enterComputer,enterPhone,exitPhone,exitComputer,goTo,setMood,dispose,getStatus:()=>({ready,extras:extras?.stats()||null,modelLoaded,modelMetrics,workstation:workstation?.getStats(),city:city?.getStats?.(),weather:!!weather,mood,lightOn,moving,view:currentView,inComputer,device,transition:flight?.computer||null,lite,rendering:{pixelRatio:renderer?.getPixelRatio(),hdr:hdrEnabled,qualityTier,quality:quality.name,forced:forcedQuality!==null,monitor:{samples:frameSamples.length,slowFor:slowSince?Math.round(performance.now()-slowSince):0,warmup:Math.max(0,Math.round(monitorFrom-performance.now()))}},look:controls?.getState?.(),drawCalls:renderer?.info.render.calls})};
 })();

@@ -57,6 +57,16 @@ html.penthouse { color-scheme: dark; }
 .penthouse #computer-backdrop { position: fixed; inset: 0; z-index: 40; background: #080c0e; opacity: 0; pointer-events: none; }
 .penthouse:is(.in-computer,.computer-transition) #computer-backdrop { pointer-events: auto; }
 
+/* Phone: a frame pinned to the model's screen (penthouse-phone.js) */
+#phone-host { position: fixed; top: 0; left: 0; z-index: 45; overflow: hidden; background: #000; opacity: 0; visibility: hidden; pointer-events: none; transform-origin: 0 0; }
+#phone-host.is-open { pointer-events: auto; }
+/* Move the painted page rather than repainting it at every size; it sharpens on landing. */
+.computer-transition.at-phone #phone-host { will-change: transform, opacity; }
+#phone-host iframe { display: block; width: 100%; height: 100%; border: 0; }
+/* The phone fills the window and has its own ways back. */
+.penthouse.at-phone #room-back { opacity: 0; }
+.penthouse.at-phone.in-computer #room-back { display: none; }
+
 /* Keyboard list (?) */
 .penthouse .room-dialog { width: min(440px, calc(100vw - 32px)); padding: 30px 32px 20px; border: 0; background: #101418; color: #fff; }
 .penthouse .room-dialog::backdrop { background: #080b0da6; }

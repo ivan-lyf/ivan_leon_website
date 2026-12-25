@@ -233,8 +233,8 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
     }
     // Turntable on the free end of the desk: a Pioneer XL-A700S (see CREDITS.md).
-    // artwork/turntable/prepare.py splits it into Body, Platter, Arm and Lid.
-    const DECK_SCALE = 3.5, ARM_REST = .62;
+    // artwork/turntable/prepare.py splits it into Body, Platter, Arm and Lid. Real size: the room is 4 units to a metre.
+    const DECK_SCALE = 4, ARM_REST = .62;
     const tt = new T.Group(); tt.name = 'Turntable'; tt.position.set(-.68, 3.0, -.56); tt.rotation.y = .34; tt.scale.setScalar(DECK_SCALE);
     const parts = {};
     if (ctx.turntable) {

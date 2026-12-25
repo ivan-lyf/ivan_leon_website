@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <link rel="icon" href="data:,">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#000000" />
+  <title>Device Portfolio</title>
+  <meta name="description" content="Personal websites of Ivan Luo and Leon Meng." />
+  <script>
+    // On its own (?scene=phone), the address goes back to the front page.
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var leon = q.get('as') === 'leon' || (!q.has('as') && location.hostname.includes('leonmeng.xyz'));
+      window.ROOM_OWNER = leon ? 'leon' : 'ivan';
+      document.title = leon ? 'Leon Meng' : 'Ivan Luo';
+      // In the room it runs inside a frame on the desk phone (penthouse-phone.js).
+      try { window.ROOM = q.has('embed') && window.parent !== window ? window.parent.PenthouseScene : null; } catch (e) { window.ROOM = null; }
+      if (!window.ROOM) history.replaceState(null, '', './' + location.search + location.hash);
+    })();
+  </script>
+  <link rel="stylesheet" href="shared/phone.css?v=20261225-full" />
+  <!-- The notepad's hand, for phones without Marker Felt. -->
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Patrick+Hand&display=swap" media="print" onload="this.media='all'" />
+</head>
+<body>
+  <main id="phone"></main>
+  <noscript><p style="color:#fff;padding:24px">Ivan Luo: yingfanluo@gmail.com. Leon Meng: leonm6@uci.edu.</p></noscript>
+  <script src="shared/penthouse-time.js?v=20261225-sentence"></script>
+  <script src="ivan/profile.js"></script>
+  <script src="leon/profile.js"></script>
+  <script src="shared/phone.js?v=20261225-full"></script>
+</body>
+</html>

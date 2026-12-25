@@ -29,6 +29,16 @@ scales the real desktop over it so you can interact directly. Press Esc to retur
 
 For the plain 2D version, add `?scene=desktop`.
 
+## The touch phone
+
+An early touch phone lies on the desk. Everyone gets the same room; clicking the phone, its name in the room's sentence, or P flies the camera down into it. The phone then opens out to fill the window, always on its lock screen, where you slide to choose Ivan or Leon. On phones (a touch screen whose short side is under 600px) the sentence suggests it first.
+
+`shared/penthouse-phone.js` places the model (`shared/assets/models/phone/iphone.glb`, credited in `CREDITS.md`), the camera path, and the frame that keeps `phone.html` pinned to the model's screen. `penthouse-scene.js` runs it through the same enter/exit flight as the computer. `?scene=phone` opens the phone on its own, without the room.
+
+`shared/phone.js` and `shared/phone.css` draw it from the same profile files as the desktop: `projects`, `jobs`, `nowPlaying`, any desktop folder with its own `items` (Side Hustle), and the `about`, `contact`, `resume` and `experience` documents. Leon's LeetCode app uses the same `/api/leetcode` as the desktop, which only answers on Vercel. When you add a project or a Side Hustle item, also give it a short name, colours and an icon in `LOOK` at the top of `phone.js`. The chat greetings are in `HELLO` just below.
+
+The Résumé app shows a picture of the PDF, stored beside it as `.webp`. When a PDF changes, export its first page again (1313 x 1700) and update the hash in `tests/phone.cjs`, which fails until you do. The wallpapers in `shared/assets/phone/` are stills of the room in the morning, at noon and at night, each in a tall and a wide shape.
+
 ## Two domains, one codebase
 
 Both profile files load on both domains. At startup the engine picks the owner from the

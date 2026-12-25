@@ -19,7 +19,7 @@ function fixture({ hidden = false, inComputer = false, lite = false, fallback = 
   const error = new Error('test ' + failure + ' failure');
   function runStage(name) { events.push(name); if (failure === name) throw error; }
   context = {
-    frame: 0, lastFrame: 0, disposed: false, flight: null, inComputer, lite, moving: true, elapsed: 0,
+    frame: 0, lastFrame: 0, disposed: false, flight: null, inComputer, deskPhone: null, lite, moving: true, elapsed: 0,
     reduced: false, probeDirty: true, floorReflection: {}, scene: {},
     document: { hidden, getElementById(id) { assert.equal(id, 'loading'); return loading; } },
     clock: { getDelta: () => .016 }, T: { MathUtils: { clamp: (x, lo, hi) => Math.max(lo, Math.min(hi, x)) } },

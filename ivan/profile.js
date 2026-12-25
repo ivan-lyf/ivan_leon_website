@@ -727,6 +727,7 @@
     github: "ivan-lyf",   // live GitHub contributions widget + menubar tap
     raisableWidgets: true, // clicking a widget raises it above windows
     projects,
+    jobs,
     rocketShots,
     leanpubShots,
     nowPlaying,
