@@ -675,6 +675,8 @@
       arrival?.stage('Opening the room and city…');arrival?.progress('city',.05);
       environment();const lighting=await fetch('shared/assets/city-lighting.json').then(r=>{if(!r.ok)throw new Error('City lighting could not load');return r.json();});
       city=window.PenthouseCity.create(T,{lite,reducedMotion:reduced,lighting,whaleOnly:true});city.group.scale.setScalar(4);scene.add(city.group);
+      // The desk's record player is optional: the records still play without it.
+      const turntable=new Promise(resolve=>new T.GLTFLoader().load('shared/assets/models/turntable/pioneer-xl-a700s.glb',g=>resolve(g.scene),undefined,error=>{console.warn('Turntable unavailable',error);resolve(null);}));
       await Promise.all([loadPenthouse().then(()=>arrival?.progress('room',1)),city.loadLighting().then(()=>arrival?.progress('city',1))]);if(disposed)return;
       arrival?.stage('Waking the whale…');arrival?.progress('traffic',.05);
       const hologram=await new Promise((resolve,reject)=>new T.GLTFLoader().load('shared/assets/models/city/holographic-whale.glb',resolve,undefined,reject));
@@ -691,8 +693,9 @@
       // Optional review view keeps exposure fixed while isolating aerial perspective.
       if(new URLSearchParams(location.search).get('review')==='clear'){scene.fog.density=0;city.setAtmosphere(false);}
       wire();
+      const deckModel=await turntable;if(disposed)return;
       try{
-        extras=window.PenthouseExtras?.attach({T,scene,camera,controls,city,renderer,roomModel,owner,hotspot,on,enterComputer,say:sayLine,
+        extras=window.PenthouseExtras?.attach({T,turntable:deckModel,scene,camera,controls,city,renderer,roomModel,owner,hotspot,on,enterComputer,say:sayLine,
           baseFov:()=>innerWidth<700?58:52,reduced:()=>reduced||!moving,isFlying:()=>!!flight,isInComputer:()=>inComputer,isFlyingToComputer:()=>!!flight?.computer})||null;
       }catch(error){console.warn('Penthouse extras unavailable',error);extras=null;}
       extras?.setMood(mood);

@@ -157,6 +157,7 @@ The room now establishes opaque depth before city shading, and an exact floor/fr
 - Whale geometry, animation and projection: `shared/penthouse-whale.js` and `artwork/holographic-whale/`.
 - Revised native city and reproducible builder: `artwork/city-revision/city-revised.blend` and `artwork/city-revision/build_city_revision.py`.
 - Blender traffic model: `shared/assets/models/city/spinner.glb`.
+- Turntable: `shared/assets/models/turntable/pioneer-xl-a700s.glb`, built from the credited source model by `artwork/turntable/prepare.py`.
 - Editable vehicle and builder: `artwork/spinner/skyline-spinner.blend` and `artwork/spinner/build_spinner.py`.
 - Visual study and attribution: `artwork/penthouse/REFERENCES.md`.
 - Interface: `shared/penthouse.css`.

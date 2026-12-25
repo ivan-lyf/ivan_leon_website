@@ -55,3 +55,8 @@ This import leaves the existing penthouse model, its materials/lightmaps and the
 The integration adapts resource ownership and cleanup, connects the live desktop texture and existing camera transition, and preserves silent keyboard hover/click feedback. This replacement is applied in the browser; it does not rewrite the Blender source projects. Generated review captures and downloaded study photographs remain local archive material and are excluded from the published source distribution, as described in `artwork/README.md`.
 
 The room's sentence is set in Hanken Grotesk (SIL Open Font License 1.1), loaded from Google Fonts. No font file is stored in this repository.
+
+
+### Turntable
+
+The record player on the desk is ["Vinyl player Pioneer"](https://sketchfab.com/3d-models/vinyl-player-pioneer-47464eb76e604e688eae007fe8a7fa62) by [ugarychev](https://sketchfab.com/ugarychev), modelled on the Pioneer XL-A700S and licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The GLB was retrieved on 2026-12-25 from the [Objaverse](https://huggingface.co/datasets/allenai/objaverse) mirror of Sketchfab. Changes: `artwork/turntable/prepare.py` separates the platter, tonearm and lid so they can move and re-encodes the textures at a smaller size; the site adds its own record label, groove relief and lamp. Pioneer is a trademark of its owner, who is not affiliated with this site.

@@ -232,39 +232,69 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       const m = new T.Mesh(own(geometry), material); if (pos) m.position.set(...pos); if (rot) m.rotation.set(...rot);
       m.castShadow = true; m.receiveShadow = true; parent.add(m); return m;
     }
-    // Turntable on the free end of the desk.
-    const tt = new T.Group(); tt.name = 'Turntable'; tt.position.set(-.5, 3.0, -.62); tt.rotation.y = .34;
-    mesh(new T.BoxGeometry(1.5, .2, 1.15), std(0x3b2617, .5, 0), tt, [0, .1, 0]);
-    mesh(new T.BoxGeometry(1.46, .02, 1.11), std(0x24262a, .4, .6), tt, [0, .21, 0]);
-    mesh(new T.CylinderGeometry(.53, .53, .05, 56), std(0x9aa0a6, .32, .85), tt, [-.18, .245, 0]);
-    const disc = new T.Group(); disc.position.set(-.18, .277, 0); tt.add(disc);
+    // Turntable on the free end of the desk: a Pioneer XL-A700S (see CREDITS.md).
+    // artwork/turntable/prepare.py splits it into Body, Platter, Arm and Lid.
+    const DECK_SCALE = 3.5, ARM_REST = .62;
+    const tt = new T.Group(); tt.name = 'Turntable'; tt.position.set(-.68, 3.0, -.56); tt.rotation.y = .34; tt.scale.setScalar(DECK_SCALE);
+    const parts = {};
+    if (ctx.turntable) {
+      tt.add(ctx.turntable);
+      ctx.turntable.traverse(o => {
+        if (['Platter', 'Arm', 'Lid'].includes(o.name)) parts[o.name] = o;
+        if (!o.isMesh) return;
+        own(o.geometry); const m = own(o.material), glass = m.name === 'glass';
+        Object.values(m).forEach(t => { if (t?.isTexture) { own(t); t.anisotropy = 8; } });
+        m.side = glass ? T.DoubleSide : T.FrontSide;
+        if (glass) { m.opacity = .16; m.depthWrite = false; }
+        o.castShadow = !glass; o.receiveShadow = !glass;
+      });
+    }
+    // The paper label carries whichever track is on.
     let labelTrack = -1;
     const labelCanvas = document.createElement('canvas'); labelCanvas.width = labelCanvas.height = 512;
-    const recordTex = own(new T.CanvasTexture(labelCanvas)); recordTex.encoding = T.sRGBEncoding; recordTex.anisotropy = 8;
+    const labelTex = own(new T.CanvasTexture(labelCanvas)); labelTex.encoding = T.sRGBEncoding; labelTex.anisotropy = 8;
     function drawRecord(track) {
-      const x = labelCanvas.getContext('2d'), c = 256;
-      x.fillStyle = '#0b0b0c'; x.fillRect(0, 0, 512, 512);
-      for (let r = 250; r > 96; r -= 2.2) { x.strokeStyle = `rgba(255,255,255,${.025 + (r % 9 < 2 ? .03 : 0)})`; x.lineWidth = 1; x.beginPath(); x.arc(c, c, r, 0, Math.PI * 2); x.stroke(); }
-      const g = x.createRadialGradient(c, c, 10, c, c, 96); g.addColorStop(0, '#f2c46b'); g.addColorStop(1, '#d9862b'); x.fillStyle = g; x.beginPath(); x.arc(c, c, 92, 0, Math.PI * 2); x.fill();
-      x.fillStyle = '#1b1208'; x.textAlign = 'center'; x.font = '600 20px "Hiragino Sans", "Noto Sans", Helvetica, sans-serif';
-      x.fillText((track?.title || 'SIDE A').slice(0, 18), c, c - 30); x.font = '13px Helvetica, Arial, sans-serif'; x.fillText((track?.artist || '').slice(0, 26), c, c + 44);
-      x.fillStyle = '#0b0b0c'; x.beginPath(); x.arc(c, c, 6, 0, Math.PI * 2); x.fill();
-      recordTex.needsUpdate = true;
+      const x = labelCanvas.getContext('2d'), c = 256, ink = '#e9dfc6', sans = '"Hiragino Sans", "Noto Sans", Helvetica, Arial, sans-serif';
+      x.fillStyle = '#54130f'; x.fillRect(0, 0, 512, 512);
+      x.strokeStyle = ink; x.lineWidth = 3; x.beginPath(); x.arc(c, c, 238, 0, Math.PI * 2); x.stroke();
+      x.strokeStyle = 'rgba(0,0,0,.28)'; x.lineWidth = 4; x.beginPath(); x.arc(c, c, 86, 0, Math.PI * 2); x.stroke();
+      x.fillStyle = ink; x.textAlign = 'center';
+      x.font = '600 24px ' + sans; x.fillText('STEREO', c, 92); x.fillRect(c - 120, 112, 240, 2);
+      x.font = '20px ' + sans; x.fillText('SIDE A', 108, c + 7); x.fillText('33⅓', 404, c + 7);
+      x.font = '700 34px ' + sans; x.fillText((track?.title || '').slice(0, 18), c, 382, 350);
+      x.font = '24px ' + sans; x.fillText((track?.artist || '').slice(0, 26), c, 420, 290);
+      labelTex.needsUpdate = true;
     }
     drawRecord(null);
-    const vinylTop = std(0xffffff, .28, .1, { map: recordTex }), vinylEdge = std(0x0b0b0c, .3, .1);
-    mesh(new T.CylinderGeometry(.5, .5, .012, 64), [vinylEdge, vinylTop, vinylEdge], disc);
-    mesh(new T.CylinderGeometry(.012, .012, .06, 10), std(0xc9ccd0, .3, .9), tt, [-.18, .3, 0]);
-    const arm = new T.Group(); arm.position.set(.52, .27, -.38); tt.add(arm);
-    mesh(new T.CylinderGeometry(.065, .075, .09, 24), std(0x2b2d31, .4, .7), arm, [0, -.02, 0]);
-    mesh(new T.CylinderGeometry(.011, .011, .74, 10), std(0xc9ccd0, .3, .9), arm, [0, .045, .37], [Math.PI / 2, 0, 0]);
-    mesh(new T.BoxGeometry(.06, .025, .11), std(0x1b1d21, .4, .5), arm, [-.02, .035, .76]);
-    mesh(new T.BoxGeometry(.05, .05, .1), std(0x6b6f75, .35, .8), arm, [0, .05, -.1]);
-    const led = mesh(new T.SphereGeometry(.018, 12, 8), std(0x331a00, .3, 0, { emissive: new T.Color(0xffa23a), emissiveIntensity: 0 }), tt, [.62, .2, .58]);
-    [-.5, -.3].forEach(xk => mesh(new T.CylinderGeometry(.04, .04, .04, 16), std(0xb9bec4, .3, .85), tt, [xk + .9, .225, .42]));
+    // Groove relief: each fine ring leans in or out, so light breaks into the
+    // bright wedges real vinyl shows instead of one flat sheen.
+    function grooveMap() {
+      const N = 1024, c = document.createElement('canvas'); c.width = c.height = N;
+      const x = c.getContext('2d'), image = x.createImageData(N, N), d = image.data, lean = [];
+      for (let i = 0; i < N; i++) { const h = Math.sin(i * 127.1) * 43758.5453; lean.push(((h - Math.floor(h)) * 2 - 1) * .42); }
+      const gaps = [.46, .58, .69, .81, .955];   // run-out, track breaks and lead-in, as a share of the radius
+      for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k += 4) {
+        const dx = i + .5 - N / 2, dy = N / 2 - j - .5, radius = Math.hypot(dx, dy) || 1, share = radius / (N / 2);
+        const smooth = share < gaps[0] || gaps.some(g => Math.abs(share - g) < .005), t = smooth ? 0 : lean[Math.floor(radius / 1.5)];
+        d[k] = 127.5 + 127.5 * t * dx / radius; d[k + 1] = 127.5 + 127.5 * t * dy / radius; d[k + 2] = 127.5 + 127.5 * Math.sqrt(1 - t * t); d[k + 3] = 255;
+      }
+      x.putImageData(image, 0, 0);
+      const map = own(new T.CanvasTexture(c)); map.anisotropy = 8; return map;
+    }
+    if (parts.Platter) {
+      const lift = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }, flat = [-Math.PI / 2, 0, 0];
+      const label = mesh(new T.RingGeometry(.0036, .0485, 64), std(0xffffff, .78, 0, Object.assign({ map: labelTex }, lift)), parts.Platter, [0, .1126, 0], flat);
+      const grooves = mesh(new T.RingGeometry(.0485, .1465, 96), std(0x050506, .26, 0, Object.assign({ envMapIntensity: .5, normalMap: grooveMap() }, lift)), parts.Platter, [0, .1126, 0], flat);
+      label.castShadow = grooves.castShadow = false;
+    }
+    // The strobe lamp beside the platter lights while the records are out.
+    const led = mesh(new T.CylinderGeometry(.0035, .0035, .002, 16), std(0x331a00, .3, 0, { emissive: new T.Color(0xffa23a), emissiveIntensity: 0 }), tt, [-.178, .094, .11]);
+    led.visible = !!ctx.turntable;
+    if (parts.Arm) parts.Arm.rotation.y = ARM_REST;
     group.add(tt);
     ctx.hotspot(tt, 'Play a record', () => { if (!closeDeck()) openDeck(); });
-    let armAngle = 0;
+    // The arm is authored on the record; at rest it swings clear, back to its post.
+    let armAngle = ARM_REST;
 
     /* ---------------------------------------------------- record deck UI */
     const crate = window.PROFILES?.[ctx.owner.key]?.nowPlaying || [];
@@ -391,8 +421,8 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       updateFocus(dt);
       fogUniforms.uFog.value += (fogGoal - fogUniforms.uFog.value) * (1 - Math.exp(-dt * 1.2));
       const spin = playing && !ctx.reduced();
-      if (spin) disc.rotation.y -= dt * 3.49;
-      armAngle += ((playing ? -.46 : 0) - armAngle) * (1 - Math.exp(-dt * 4)); arm.rotation.y = armAngle;
+      if (spin && parts.Platter) parts.Platter.rotation.y -= dt * 3.49;
+      armAngle += ((playing ? 0 : ARM_REST) - armAngle) * (1 - Math.exp(-dt * 4)); if (parts.Arm) parts.Arm.rotation.y = armAngle;
       led.material.emissiveIntensity = state.deck ? (playing ? 3 : 1.2) : 0;
       const strike = city.getLightningIntensity?.() || 0;
       if (strike > .35 && lastLightning <= .35) audio?.thunder(strike);
