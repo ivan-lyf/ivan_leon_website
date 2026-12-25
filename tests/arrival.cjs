@@ -33,7 +33,7 @@ class Element {
 }
 function fixture({ mode = 'penthouse', reduced = false, missing = [] } = {}) {
   const elements = Object.fromEntries(['loading', 'arrival', 'arrival-status',
-    'arrival-percent', 'arrival-progress', 'arrival-fill', 'lift-floor-value'].map(id => [id, new Element()]));
+    'arrival-progress'].map(id => [id, new Element()]));
   elements['arrival-status'].textContent = html.match(/id="arrival-status"[^>]*>([^<]*)</)[1];
   const documentElement = new Element();
   let now = 0, nextID = 1, reads = 0;
@@ -62,7 +62,7 @@ function fixture({ mode = 'penthouse', reduced = false, missing = [] } = {}) {
   return {
     api: context.window.PenthouseArrival, elements, timers, media,
     documentElement, advance, reads: () => reads,
-    percent: () => Number(elements['arrival-percent'].textContent),
+    percent: () => Number(elements['arrival-progress'].getAttribute('aria-valuenow')),
     snapshot: () => JSON.stringify({
       nodes: Object.fromEntries(Object.entries(elements).map(([id, e]) => [id, {
         text: e.textContent, attributes: e.attributes, style: e.style, dataset: e.dataset,
@@ -74,9 +74,6 @@ function fixture({ mode = 'penthouse', reduced = false, missing = [] } = {}) {
 function checkProgress(f) {
   const value = f.percent();
   assert(Number.isInteger(value) && value >= 0 && value <= 100);
-  assert.equal(f.elements['arrival-progress'].getAttribute('aria-valuenow'), String(value));
-  assert.equal(f.elements['arrival-fill'].style.transform, 'scaleX(' + value / 100 + ')',
-    'The continuous fill must agree with the accessible progress value');
 }
 
 // No loading work should leak into Ivan's classic room or either direct desktop.
@@ -90,11 +87,9 @@ for (const id of ['loading', 'arrival']) assert.equal(fixture({ missing: [id] })
 {
   const f = fixture();
   assert.equal(f.percent(), 0); checkProgress(f);
-  assert.equal(f.elements['lift-floor-value'].textContent, '01');
   assert(f.documentElement.classList.contains('room-loading'));
   assert.equal(f.timers.size, 0, 'Progress must follow real work, without simulated progress timers');
   assert.equal(f.elements['arrival-status'].textContent, 'Loading…');
-  assert.equal(f.elements['arrival-percent'].textContent, '0');
   const initial = f.snapshot();
   f.api.stage('Connecting the city…');
   assert.equal(f.snapshot(), initial, 'Stage callbacks must preserve the simple loading display');
@@ -107,9 +102,7 @@ for (const id of ['loading', 'arrival']) assert.equal(fixture({ missing: [id] })
     last = f.percent();
   }
   assert.equal(f.percent(), 99);
-  assert.equal(f.elements['lift-floor-value'].textContent, '87', 'The floor follows real progress and stops below the penthouse');
   f.api.finish(); checkProgress(f); assert.equal(f.percent(), 100);
-  assert.equal(f.elements['lift-floor-value'].textContent, 'PH', 'The penthouse floor only shows once the room has rendered');
   assert.equal(f.elements.arrival.dataset.state, 'ready');
   assert.equal(f.elements['arrival-status'].textContent, 'Ready');
   assert.equal(f.timers.size, 1);
@@ -119,8 +112,8 @@ for (const id of ['loading', 'arrival']) assert.equal(fixture({ missing: [id] })
   assert([...f.timers.values()].every(timer => timer.delay === 0), 'Ready must not add an artificial loading dwell');
   f.advance(0); assert(f.elements.loading.classList.contains('arrival-leaving'));
   assert.notEqual(f.elements.loading.style.display, 'none');
-  assert(!f.documentElement.classList.contains('room-loading'), 'Room controls appear while the doors open');
-  f.advance(999); assert.notEqual(f.elements.loading.style.display, 'none');
+  assert(!f.documentElement.classList.contains('room-loading'), 'Room controls appear as the fade starts');
+  f.advance(449); assert.notEqual(f.elements.loading.style.display, 'none');
   f.advance(1); assert.equal(f.elements.loading.style.display, 'none');
   assert.equal(f.elements.loading.getAttribute('aria-hidden'), 'true');
   assert(!f.documentElement.classList.contains('room-loading')); assert.equal(f.timers.size, 0);
@@ -174,4 +167,4 @@ for (const stage of ['loading', 'exit-pending', 'fade']) {
   f.advance(10000);
   assert.equal(f.snapshot(), disposed, 'Disposal must make all subsequent loader callbacks inert');
 }
-console.log('PASS arrival: monotonic real progress, first-frame completion, quiet stage updates, continuous fill, failure recovery, reduced motion, disposal and classic/desktop isolation.');
+console.log('PASS arrival: monotonic real progress, first-frame completion, quiet stage updates, failure recovery, reduced motion, disposal and classic/desktop isolation.');

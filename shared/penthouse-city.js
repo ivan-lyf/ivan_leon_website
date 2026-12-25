@@ -13,6 +13,9 @@
       group.name = 'Rain city — architecture, signs and airborne traffic';
       var geometries = [], materials = [], textures = [];
       var atmosphereEnabled=true;
+      // Whale only: dark towers in the rain and the hologram. No signs, neon
+      // trim, searchlights or flying traffic, and no light spill from them.
+      var whaleOnly=!!options.whaleOnly;
       var lightning=window.PenthouseLightning?window.PenthouseLightning.create(THREE,{lite:lite,reducedMotion:options.reducedMotion}):null;
       if(lightning)group.add(lightning.group);
       var stormUniforms=lightning?lightning.uniforms:{uLightning:{value:0},uStrike:{value:new THREE.Vector3(0,60,-160)}};
@@ -30,12 +33,19 @@
       var plane = geometry(new THREE.PlaneGeometry(1, 1));
       var colors = {
         dusk: { top: '#202b34', horizon: '#5d686e', bottom: '#162c3a', building: '#25333d', window: '#c9d5d5', cool: '#79b8c9' },
-        night: { top: '#050a12', horizon: '#21313d', bottom: '#101e29', building: '#17232e', window: '#c6d3d4', cool: '#75b6c7' }
+        night: { top: '#050a12', horizon: '#21313d', bottom: '#101e29', building: '#17232e', window: '#c6d3d4', cool: '#75b6c7' },
+        // Daylight adds a sun, lit clouds and sunlit facades; no storm, no street glow.
+        morning: { day: true, top: '#5f93c4', horizon: '#ffc78f', bottom: '#e3b795', building: '#25333d', window: '#c9d5d5', cool: '#79b8c9',
+          sun: [.55,.24,-.8], sunColor: '#ffd3a0', sunGain: .8, cloud: '#ffdcc0', clouds: .6, light: '#ffc58c', key: 8, sky: '#a9bfd6', skyGain: 1.7, haze: '#f0c6a0', density: .45 },
+        noon: { day: true, top: '#2f78bd', horizon: '#b4d6ea', bottom: '#a9c4d3', building: '#25333d', window: '#c9d5d5', cool: '#79b8c9',
+          sun: [.35,.86,.36], sunColor: '#fff6e6', sunGain: .3, cloud: '#ffffff', clouds: .75, light: '#fff3e0', key: 9.5, sky: '#b4cfe6', skyGain: 2.6, haze: '#c3dbe8', density: .4 }
       };
       var skyUniforms = {
         uTop: { value: linear(colors.night.top) }, uHorizon: { value: linear(colors.night.horizon) },
-        uBottom: { value: linear(colors.night.bottom) }, uTime: { value: 0 }, uPollution: { value: 1 }
+        uBottom: { value: linear(colors.night.bottom) }, uTime: { value: 0 }, uPollution: { value: 1 },
+        uCloud: { value: linear('#ffffff') }, uClouds: { value: 0 }, uSun: { value: new THREE.Vector3(0,1,0) }, uSunColor: { value: linear('#ffffff') }, uSunGain: { value: 0 }
       };
+      var day=false;
       Object.assign(skyUniforms,stormUniforms);
       var noiseFunctions = [
         'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
@@ -46,10 +56,10 @@
       // Night realism: the city is lit from below. Street light pollution (sodium,
       // neon, a little cyan) scatters in the low rain haze and reaches facades as
       // a warm uplight; aerial perspective thickens toward the street.
-      var atmosUniforms={uGlowStrength:{value:.08}};
+      var atmosUniforms={uGlowStrength:{value:.08},uStreet:{value:1}};
       var glowGLSL=`
-uniform float uGlowStrength;
-float streetGlow(float y){return clamp(exp(-(y+92.)/34.),0.,1.6);}
+uniform float uGlowStrength,uStreet;
+float streetGlow(float y){return clamp(exp(-(y+92.)/34.),0.,1.6)*uStreet;}
 vec3 streetGlowColor(vec3 p){float h=noise(p.xz*.011+vec2(3.1,7.7));float k=noise(p.xz*.027+vec2(11.,2.));
   vec3 sodium=vec3(1.,.42,.13),neon=vec3(.80,.17,.62),cyan=vec3(.12,.58,.78);
   return mix(mix(sodium,neon,smoothstep(.36,.70,h)),cyan,smoothstep(.60,.88,k)*.65);}
@@ -73,7 +83,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
         side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
         vertexShader: 'varying vec3 vDirection; void main(){vDirection=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader: [
-          'varying vec3 vDirection; uniform vec3 uTop,uHorizon,uBottom; uniform float uTime,uPollution;', noiseFunctions, stormGLSL,
+          'varying vec3 vDirection; uniform vec3 uTop,uHorizon,uBottom; uniform float uTime,uPollution,uClouds,uSunGain;uniform vec3 uCloud,uSun,uSunColor;', noiseFunctions, stormGLSL,
           'void main(){vec3 d=normalize(vDirection); float altitude=smoothstep(-.06,.48,d.y);',
           'vec3 color=mix(uHorizon,uTop,altitude); color=mix(color,uBottom,1.-smoothstep(-.55,-.07,d.y));',
           'vec2 p=vec2(atan(d.z,d.x)*5.7,asin(clamp(d.y,-1.,1.))*8.3)+vec2(uTime*.0018,0.);',
@@ -88,6 +98,8 @@ vec3 cityFogMix(vec3 c,vec3 p){
           'color+=cityLight*pollution*(.35+1.1*cloudMass)*uPollution;',
           'if(uLightning>0.){float flashFocus=exp(-max(0.,1.-dot(d,uStrike/max(length(uStrike),.001)))*10.);',
           'color+=vec3(.90,.95,1.)*uLightning*(2.5+4.5*flashFocus)*(.72+.28*cloudMass);}',
+          'if(uClouds>0.){float lift=smoothstep(-.05,.25,d.y);color=mix(color,uCloud*(.72+.28*cloud),smoothstep(.46,.74,cloud)*uClouds*lift);}',
+          'if(uSunGain>0.){float s=max(dot(d,uSun),0.);color+=uSunColor*uSunGain*(pow(s,6.)*.35+pow(s,48.)*.6+pow(s,1400.)*6.);}',
           'gl_FragColor=vec4(color,1.);', '#include <tonemapping_fragment>', '#include <encodings_fragment>', '}'
         ].join('\n')
       }));
@@ -103,7 +115,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
       var whale=window.PenthouseWhale?window.PenthouseWhale.create(THREE,{lite:lite}):null;
       if(whale)group.add(whale.group);
       var hologramUniforms={uHoloPosition:{value:new THREE.Vector3()},uHoloAxis:{value:new THREE.Vector3(1,0,0)},uHoloColor:{value:new THREE.Color(0,0,0)},uHoloRadius:{value:24},uHoloLength:{value:12},uHoloIntensity:{value:0}};
-      var practicalGLSL=window.PenthouseCityLighting?window.PenthouseCityLighting.glsl(THREE,options.lighting):'vec3 practicalSpill(vec3 p,vec3 n){return vec3(0.);}';
+      var practicalGLSL=window.PenthouseCityLighting?window.PenthouseCityLighting.glsl(THREE,whaleOnly?null:options.lighting):'vec3 practicalSpill(vec3 p,vec3 n){return vec3(0.);}';
       var hologramGLSL=`
         uniform vec3 uHoloPosition,uHoloAxis,uHoloColor;
         uniform float uHoloRadius,uHoloLength,uHoloIntensity;
@@ -114,7 +126,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
       `;
       var facadeUniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
         uBuilding:{value:linear(colors.night.building)},uWindow:{value:linear(colors.night.window)},
-        uCool:{value:linear(colors.night.cool)},uNight:{value:1},
+        uCool:{value:linear(colors.night.cool)},uNight:{value:1},uSunDir:{value:new THREE.Vector3(-.6,.75,.4)},uSunLight:{value:linear('#ffffff')},uSkyLight:{value:new THREE.Color(0,0,0)},
         uExterior:{value:null},uExteriorReady:{value:0},uCityShadow:{value:null},uCityShadowFaceStep:{value:0}
       }]);
       var logoUniforms={uLogoPos:{value:[]},uLogoColor:{value:[]}};for(var li=0;li<8;li++){logoUniforms.uLogoPos.value.push(new THREE.Vector4(0,-1e4,0,.001));logoUniforms.uLogoColor.value.push(new THREE.Vector4(0,0,0,0));}
@@ -136,7 +148,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
           #include <common>
           #include <fog_pars_fragment>
           varying vec3 vWorldPosition,vNormal,vViewDirection,vBuildingOrigin,vBuildingSize;varying float vSeed,vFamily,vRound,vUseClass,vSkin;varying vec4 vShadowRect;
-          uniform vec3 uBuilding,uWindow,uCool;uniform float uNight,uExteriorReady;uniform samplerCube uExterior;
+          uniform vec3 uBuilding,uWindow,uCool;uniform vec3 uSunDir,uSunLight,uSkyLight;uniform float uNight,uExteriorReady;uniform samplerCube uExterior;
           ${noiseFunctions}
           ${glowGLSL}
           ${stormGLSL}
@@ -219,10 +231,10 @@ vec3 cityFogMix(vec3 c,vec3 p){
             float visibility=mix(cityShadow(vWorldPosition,n,vBuildingOrigin,vBuildingSize,vShadowRect),1.,roof);
             // No sun at night: a weak moonlit key, a dim sky dome above, and the
             // street's light pollution below. Facades become dark wet masses.
-            float key=(.045+.78*pow(max(dot(n,normalize(vec3(-.6,.75,.4))),0.),1.25)*visibility)*mix(1.,.3,uNight);
+            float key=(.045+.78*pow(max(dot(n,normalize(uSunDir)),0.),1.25)*visibility)*mix(1.,.3,uNight);
             float glow=streetGlow(vWorldPosition.y);vec3 glowColor=streetGlowColor(vWorldPosition);
             float skyView=.5+.5*n.y;
-            vec3 facadeLight=vec3(.65,.72,.86)*stormLight(vWorldPosition,n)+vec3(key)+glowColor*glow*(.20+.18*(1.-skyView))+vec3(.03,.044,.06)*skyView*uNight*mix(.6,1.,visibility);
+            vec3 facadeLight=vec3(.65,.72,.86)*stormLight(vWorldPosition,n)+key*uSunLight+uSkyLight*skyView+glowColor*glow*(.20+.18*(1.-skyView))+vec3(.03,.044,.06)*skyView*uNight*mix(.6,1.,visibility);
             vec3 cladding=stone*mix(.76,1.12,hash(vec2(stableSeed,2.)));
             float materialGrain=vFamily>3.5||abs(vFamily-1.)<.4?.18:.06;
             // Long vertical grime runoff below sills and from roof edges.
@@ -294,7 +306,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
             float unresolved=smoothstep(.08,.40,max(aa.x,aa.y));room=mix(room,roomTint*level*.11,unresolved);
             room*=1.-dirt*.32;
             vec3 color=mix(cladding,glassColor,glass);
-            color+=room*occupied*inner*(1.5+uNight*.7)*(.75+.55*hash(vec2(floor(cell.x/3.),tenantFloor+id+4.)))*(1.-fresnel*.65)*(1.-cornerFace);
+            color+=room*occupied*inner*mix(.18,2.2,uNight)*(.75+.55*hash(vec2(floor(cell.x/3.),tenantFloor+id+4.)))*(1.-fresnel*.65)*(1.-cornerFace);
             // Lit rooms scatter through grimy, wet glass.
             color+=roomTint*level*occupied*inner*dirt*.012;
             color+=edge*vec3(.016,.022,.027)*key;
@@ -404,11 +416,11 @@ vec3 cityFogMix(vec3 c,vec3 p){
       instances(roundBelts,ribMaterial,'Curved metal floor bands',geometry(new THREE.CylinderGeometry(.5,.5,1,32,1,true)),true);
       var cyanMaterial=material(new THREE.MeshBasicMaterial({color:linear('#35a6cf').multiplyScalar(2.1),fog:true}));
       var magentaMaterial=material(new THREE.MeshBasicMaterial({color:linear('#b046c2').multiplyScalar(2.1),fog:true}));
-      instances(cyan,cyanMaterial,'Cyan architectural lighting');instances(magenta,magentaMaterial,'Violet architectural lighting');
+      if(!whaleOnly){instances(cyan,cyanMaterial,'Cyan architectural lighting');instances(magenta,magentaMaterial,'Violet architectural lighting');}
 
       // Only small physical maintenance fixtures remain. The archived billboard
       // library is preserved in artwork/, but is no longer the city's spectacle.
-      var cityLighting=window.PenthouseCityLighting?window.PenthouseCityLighting.create(THREE,options.lighting):null;
+      var cityLighting=!whaleOnly&&window.PenthouseCityLighting?window.PenthouseCityLighting.create(THREE,options.lighting):null;
       if(cityLighting)group.add(cityLighting.group);
       function loadLighting(){return Promise.all([cityLighting?cityLighting.ready:null,corporate?corporate.ready:null,signage?signage.ready:null]);}
 
@@ -451,10 +463,10 @@ vec3 cityFogMix(vec3 c,vec3 p){
         var matrix=new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler().fromArray(t.rotation.concat(['XYZ'])));bounds.applyMatrix4(matrix);
         var size=bounds.getSize(new THREE.Vector3());return Object.assign({},t,{w:size.x,h:size.y,d:size.z});
       });
-      var traffic=window.PenthouseTraffic.create(THREE,{lite:lite,obstacles:obstacles});
-      group.add(traffic.group);
-      function setCarModel(model){traffic.setModel(model);}
-      function animateCars(time){traffic.update(time);}
+      var traffic=whaleOnly?null:window.PenthouseTraffic.create(THREE,{lite:lite,obstacles:obstacles});
+      if(traffic)group.add(traffic.group);
+      function setCarModel(model){if(traffic)traffic.setModel(model);}
+      function animateCars(time){if(traffic)traffic.update(time);}
       if(options.carModel)setCarModel(options.carModel);
       // Aviation obstruction lights on the highest roof of most addresses:
       // slow red pulses, occasional white xenon strobes. Each has its own phase.
@@ -488,7 +500,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
           'float fade=exp(-length(pa-ro)*.00038);gl_FragColor=vec4(uColor*core*hg*path*atten*dust*fade*uStrength,1.);}'}));}
       var lampMaterial=material(new THREE.MeshBasicMaterial({color:linear('#fff4e2').multiplyScalar(14),fog:true}));
       var lampHousing=material(new THREE.MeshStandardMaterial({color:linear('#15181c'),roughness:.5,metalness:.7}));
-      var searchlights=[[-82,65.4,-165,'#dfe9ff',3.6,0],[100,70.4,-190,'#fff0dc',3.2,2.1],[-152,34.4,-262,'#e4ecff',3.,4.2],[156,44.4,-300,'#ffe9f0',2.8,1.3]].map(function(s){
+      var searchlights=(whaleOnly?[]:[[-82,65.4,-165,'#dfe9ff',3.6,0],[100,70.4,-190,'#fff0dc',3.2,2.1],[-152,34.4,-262,'#e4ecff',3.,4.2],[156,44.4,-300,'#ffe9f0',2.8,1.3]]).map(function(s){
         var m=new THREE.Mesh(coneGeometry,beamMaterial(s[3],s[4],.07));m.name='Rooftop searchlight shaft';m.position.set(s[0],s[1],s[2]);m.scale.set(6.5*1.8,280,6.5*1.8);m.frustumCulled=false;m.renderOrder=2;m.userData.phase=s[5];group.add(m);
         var lamp=new THREE.Mesh(lampGeometry,lampMaterial);lamp.name='Searchlight lens';lamp.position.set(s[0],s[1]+.2,s[2]);group.add(lamp);
         var body=new THREE.Mesh(box,lampHousing);body.name='Searchlight yoke';body.position.set(s[0],s[1]-.5,s[2]);body.scale.set(1.6,1.2,1.6);group.add(body);
@@ -501,7 +513,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
         beamTime.value=time;
         searchlights.forEach(function(m){var p=m.userData.phase,a=time*.045+p+.35*Math.sin(time*.11+p*3.);beamDir.set(Math.sin(a)*.55,1,-.3+.2*Math.cos(a*.7+p)).normalize();m.quaternion.setFromUnitVectors(beamUp,beamDir);});
         var light=whale?whale.getLightState():null;
-        if(light&&light.intensity>0){beamDir.fromArray(light.position).sub(projectorSource);var len=beamDir.length();beamDir.normalize();projector.visible=atmosphereEnabled;projector.quaternion.setFromUnitVectors(beamUp,beamDir);projector.scale.set(9*1.8,len*1.05,9*1.8);}else projector.visible=false;
+        if(light&&light.intensity>0){beamDir.fromArray(light.position).sub(projectorSource);var len=beamDir.length();beamDir.normalize();projector.visible=atmosphereEnabled&&!day;projector.quaternion.setFromUnitVectors(beamUp,beamDir);projector.scale.set(9*1.8,len*1.05,9*1.8);}else projector.visible=false;
       }
       // Corporate identities: AXL and Prism keep their landmark crowns; Vectra and
       // the three new tenants take the most visible mid-distance crowns.
@@ -528,12 +540,12 @@ vec3 cityFogMix(vec3 c,vec3 p){
       var chosen=[];crowns.forEach(function(t){if(chosen.length<6&&chosen.every(function(o){return Math.abs(o.x-t.x)>20||Math.abs(o.z-t.z)>20;}))chosen.push(t);});
       [2,3,4,5,0,1].forEach(function(logo,i){var t=chosen[i];if(!t)return;logoPlacements.push({logo:logo,x:t.x,y:t.logoY,z0:t.z,w:t.logoW,rooftop:!!t.rooftop,worn:i>3?1:0,gain:i>3?.8:1});});
       logoPlacements.forEach(function(p){if(p.rooftop){p.z=p.z0;return;}var f=frontAt(p.x,p.y,p.z0,p.w/2);p.z=(f>-1e8?f:p.z0+8)+.9+(p.push||0);});
-      var signage=window.PenthouseSignage?window.PenthouseSignage.create(THREE,{towers:towers,structure:structure,ribs:ribs,mountTarget:structure,lite:lite,exclusions:logoPlacements}):null;
+      var signage=!whaleOnly&&window.PenthouseSignage?window.PenthouseSignage.create(THREE,{towers:towers,structure:structure,ribs:ribs,mountTarget:structure,lite:lite,exclusions:logoPlacements}):null;
       if(signage)group.add(signage.group);
       // Sign cabinets and brackets join the existing architectural draw after
       // corporate anchors and traffic clearance have used the original facade.
       instances(structure,structureMaterial,'Stone, bronze, ceramic and industrial setbacks',null,true);
-      var corporate=window.PenthouseCorporate?window.PenthouseCorporate.create(THREE,{placements:logoPlacements,lite:lite}):null;
+      var corporate=!whaleOnly&&window.PenthouseCorporate?window.PenthouseCorporate.create(THREE,{placements:logoPlacements,lite:lite}):null;
       if(corporate){group.add(corporate.group);logoUniforms.uLogoPos.value=corporate.uniforms.uLogoPos.value;logoUniforms.uLogoColor.value=corporate.uniforms.uLogoColor.value;}
 
       var exteriorTarget=null,exteriorCamera=null,exteriorPMREM=null;
@@ -543,7 +555,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
           exteriorTarget=new THREE.WebGLCubeRenderTarget(lite?64:128,{format:THREE.RGBAFormat,type:hdr?THREE.HalfFloatType:THREE.UnsignedByteType,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter});
           exteriorTarget.texture.encoding=THREE.LinearEncoding;exteriorCamera=new THREE.CubeCamera(1,4000,exteriorTarget);exteriorCamera.position.set(0,32,-232);
         }
-        var hidden=(excluded||[]).concat([traffic.group]).filter(Boolean),states=hidden.map(function(o){return o.visible;});hidden.forEach(function(o){o.visible=false;});
+        var hidden=(excluded||[]).concat([traffic&&traffic.group]).filter(Boolean),states=hidden.map(function(o){return o.visible;});hidden.forEach(function(o){o.visible=false;});
         facadeUniforms.uExterior.value=null;facadeUniforms.uExteriorReady.value=0;
         try{exteriorCamera.update(renderer,scene);}
         finally{hidden.forEach(function(o,i){o.visible=states[i];});}
@@ -571,17 +583,24 @@ if(exteriorPMREM)exteriorPMREM.dispose();exteriorPMREM=next;
         refreshReflections:refreshReflections,
         setAtmosphere:function(enabled){atmosphereEnabled=!!enabled;group.children.forEach(function(o){if(/^(Rain-softened atmosphere|Practical-light scattering|Rooftop searchlight shaft|Hologram projector column)/i.test(o.name))o.visible=enabled;});},
         loadLighting: loadLighting,
-        getStats: function(){return {lightning:lightning?lightning.getStats():null,architecture:architectureStats,shadows:cityShadows.stats,towerVolumes:towers.length,facadeFins:ribs.length,architecturalDetails:structure.length,windowReveals:reveals.length,parallaxInteriors:true,billboards:cityLighting?cityLighting.getStats().mediaPanels:0,localLightProxies:cityLighting?cityLighting.getStats().localLightProxies:0,companyMarks:corporate?corporate.getStats().identities:0,orbitalRings:0,signage:signage?signage.getStats():null,corporate:corporate?corporate.getStats():null,obstructionLights:beacons.length,lightShafts:searchlights.length+1,whale:whale?whale.getStats():null,...traffic.getStats()};},
-        update: function (elapsedSeconds,motionEnabled) { if(lightning)lightning.update(elapsedSeconds,atmosphereEnabled&&(motionEnabled===undefined?!options.reducedMotion:motionEnabled));updateWhale(elapsedSeconds);if(cityLighting)cityLighting.update(elapsedSeconds);skyUniforms.uTime.value=elapsedSeconds;hazeMaterial.uniforms.uTime.value=elapsedSeconds;localMistMaterial.uniforms.uTime.value=elapsedSeconds;animateCars(elapsedSeconds);beaconMaterial.uniforms.uTime.value=elapsedSeconds;updateBeams(elapsedSeconds);if(signage)signage.update(elapsedSeconds);if(corporate)corporate.update(elapsedSeconds); },
+        getStats: function(){return {lightning:lightning?lightning.getStats():null,architecture:architectureStats,shadows:cityShadows.stats,towerVolumes:towers.length,facadeFins:ribs.length,architecturalDetails:structure.length,windowReveals:reveals.length,parallaxInteriors:true,billboards:cityLighting?cityLighting.getStats().mediaPanels:0,localLightProxies:cityLighting?cityLighting.getStats().localLightProxies:0,companyMarks:corporate?corporate.getStats().identities:0,orbitalRings:0,signage:signage?signage.getStats():null,corporate:corporate?corporate.getStats():null,obstructionLights:beacons.length,lightShafts:searchlights.length+1,whale:whale?whale.getStats():null,...traffic?traffic.getStats():null};},
+        update: function (elapsedSeconds,motionEnabled) { if(lightning)lightning.update(elapsedSeconds,!day&&atmosphereEnabled&&(motionEnabled===undefined?!options.reducedMotion:motionEnabled));updateWhale(elapsedSeconds);if(cityLighting)cityLighting.update(elapsedSeconds);skyUniforms.uTime.value=elapsedSeconds;hazeMaterial.uniforms.uTime.value=elapsedSeconds;localMistMaterial.uniforms.uTime.value=elapsedSeconds;animateCars(elapsedSeconds);beaconMaterial.uniforms.uTime.value=elapsedSeconds;updateBeams(elapsedSeconds);if(signage)signage.update(elapsedSeconds);if(corporate)corporate.update(elapsedSeconds); },
         setMood: function (name) {
-          var mood=colors[name]||colors.night,night=name==='night';
+          var mood=colors[name]||colors.night,night=name==='night';day=!!mood.day;
+          if(whale)whale.setDay(day);localMist.visible=!day;emitter.visible=!day;
+          skyUniforms.uClouds.value=mood.clouds||0;skyUniforms.uSunGain.value=mood.sunGain||0;atmosUniforms.uStreet.value=day?0:1;
+          facadeUniforms.uSunDir.value.fromArray(day?mood.sun:[-.6,.75,.4]).normalize();facadeUniforms.uSunLight.value.setRGB(1,1,1);facadeUniforms.uSkyLight.value.setRGB(0,0,0);
+          if(day){
+            skyUniforms.uSun.value.copy(facadeUniforms.uSunDir.value);setLinear(skyUniforms.uSunColor.value,mood.sunColor);setLinear(skyUniforms.uCloud.value,mood.cloud);
+            facadeUniforms.uSunLight.value.copy(linear(mood.light)).multiplyScalar(mood.key);facadeUniforms.uSkyLight.value.copy(linear(mood.sky)).multiplyScalar(mood.skyGain);
+          }
           setLinear(skyUniforms.uTop.value,mood.top);setLinear(skyUniforms.uHorizon.value,mood.horizon);setLinear(skyUniforms.uBottom.value,mood.bottom);
           setLinear(facadeUniforms.uBuilding.value,mood.building);setLinear(facadeUniforms.uWindow.value,mood.window);setLinear(facadeUniforms.uCool.value,mood.cool);facadeUniforms.uNight.value=night?1:0;
           setLinear(structureMaterial.color,night?'#b0b7bc':'#d0c5b2');setLinear(ribMaterial.color,night?'#a1adb6':'#c4c5bd');
-          setLinear(hazeMaterial.uniforms.uHazeColor.value,night?'#365265':'#697976');hazeMaterial.uniforms.uDensity.value=night?1.12:.78;
-          atmosUniforms.uGlowStrength.value=night?.08:.03;skyUniforms.uPollution.value=night?1:.35;if(signage)signage.setMood(name);if(corporate)corporate.setMood(name);
+          setLinear(hazeMaterial.uniforms.uHazeColor.value,mood.haze||(night?'#365265':'#697976'));hazeMaterial.uniforms.uDensity.value=mood.density||(night?1.12:.78);
+          atmosUniforms.uGlowStrength.value=night?.08:.03;skyUniforms.uPollution.value=day?0:night?1:.35;if(signage)signage.setMood(name);if(corporate)corporate.setMood(name);
         },
-        dispose: function () { if(lightning)lightning.dispose();if(corporate)corporate.dispose();if(signage)signage.dispose();if(whale)whale.dispose();if(cityLighting)cityLighting.dispose();if(exteriorTarget)exteriorTarget.dispose();if(exteriorPMREM)exteriorPMREM.dispose();traffic.dispose();geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});textures.forEach(function(t){t.dispose();});group.clear(); }
+        dispose: function () { if(lightning)lightning.dispose();if(corporate)corporate.dispose();if(signage)signage.dispose();if(whale)whale.dispose();if(cityLighting)cityLighting.dispose();if(exteriorTarget)exteriorTarget.dispose();if(exteriorPMREM)exteriorPMREM.dispose();if(traffic)traffic.dispose();geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});textures.forEach(function(t){t.dispose();});group.clear(); }
       };
     }
   };

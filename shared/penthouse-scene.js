@@ -40,7 +40,7 @@
   let roomModel, workstation, probeTarget, probeCamera, probeMap, probeDirty=false, hdrEnabled=false;
   let bloomComposite, reflectionVisibility, extras = null;
   let frame = 0, lastFrame = 0, flight = null, inComputer = false, ready = false;
-  let lightOn = true, mood = 'night', moving = !reduced, modelLoaded = false, modelMetrics = null;
+  let lightOn = true, mood = window.PenthouseTime?.now() || 'night', moving = !reduced, modelLoaded = false, modelMetrics = null;
   const ceilingLights = [], ceilingDiffusers = [], bounceMaterials = [];
   let currentView = 'room', lastFocus, oldPose, screenDirty = true, refreshing = false;
   let screenBounds, computerBlend = 0, backdropBlend = 0, computerAlignment = 0;
@@ -54,7 +54,7 @@
   const root = document.documentElement;
   const computerBackdrop = document.getElementById('computer-backdrop');
   const roomBack = document.getElementById('room-back');
-  const roomChrome = ['room-header','room-footer'].map(id=>document.getElementById(id));
+  const roomChrome = [document.getElementById('room-line')];
   const presets = {
     room: { position: [9.7, 6.8, 16.4], target: [-3.5, 4.9, -5.5] },
     desk: { position: [.8, 5.4, 7.6], target: [-3.2, 3.4, -.3] },
@@ -235,10 +235,10 @@
       }
       if(name.startsWith('LED_DIFFUSER_')) {
         node.castShadow=false;node.material=new T.MeshStandardMaterial({color:0xffe9ce,emissive:0xffe4be,emissiveIntensity:1.55,roughness:.38});
-        ceilingDiffusers.push(node);hotspot(node,'Switch the ceiling LEDs · L',toggleCeiling);
+        ceilingDiffusers.push(node);hotspot(node,'Ceiling lights',toggleCeiling);
       }
-      if(name.startsWith('COMPUTER_')||name.startsWith('MOUSE_'))hotspot(node,'Use the computer · C',enterComputer);
-      if(name.startsWith('SCREEN_SURFACE')){screen=node;node.material=screenMaterial();node.castShadow=false;hotspot(node,'Use the computer · C',enterComputer);}
+      if(name.startsWith('COMPUTER_')||name.startsWith('MOUSE_'))hotspot(node,'Use the computer',enterComputer);
+      if(name.startsWith('SCREEN_SURFACE')){screen=node;node.material=screenMaterial();node.castShadow=false;hotspot(node,'Use the computer',enterComputer);}
       for(const kind of Object.keys(measured))if(name.startsWith(kind.toUpperCase()+'_'))measured[kind].expandByObject(node);
     });
     if(!screen)throw new Error('The room model is missing its interactive screen.');
@@ -350,8 +350,18 @@
     return {position,target};
   }
   function selectView(name) {
-    currentView=name;document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===name)));
+    currentView=name;sayLine();
   }
+  // The room's one line of text. It always describes where the visitor is, and
+  // its underlined words are the ways on from there.
+  function sayLine() {
+    const line=document.getElementById('line-say');if(!line)return;
+    const say=extras?.isWiping()?'wipe':currentView==='computer'?'desk':currentView,held=line.contains(document.activeElement);
+    line.querySelectorAll('[data-say]').forEach(p=>{p.hidden=p.dataset.say!==say;});
+    // The pressed word is gone with its sentence, so keyboard focus moves on too.
+    if(held&&document.activeElement.closest('[hidden]'))focusLine();
+  }
+  function focusLine() { document.querySelector('#line-say [data-say]:not([hidden]) button')?.focus({preventScroll:true}); }
   function smooth(t) { t=T.MathUtils.clamp(t,0,1);return t*t*(3-2*t); }
   function computerRect() {
     const margin=innerWidth<700?16:55;
@@ -406,8 +416,8 @@
     roomChrome.forEach(el=>el.inert=false);screenDirty=true;
   }
   function restoreRoomFocus() {
-    if(lastFocus?.isConnected&&lastFocus!==document.body&&!lastFocus.closest('#screen-host'))lastFocus.focus({preventScroll:true});
-    else document.getElementById('view-room').focus({preventScroll:true});
+    if(lastFocus?.isConnected&&lastFocus!==document.body&&!lastFocus.closest('#screen-host,[hidden]'))lastFocus.focus({preventScroll:true});
+    else focusLine();
   }
   function startFlight(destination,options={}) {
     clearHoverFeedback();
@@ -451,8 +461,7 @@
       prepareComputer();selectView('computer');startFlight(computerPose(),{computer:'enter',fromBlend,fromBackdrop,fromAlignment});return;
     }
     lastFocus=document.activeElement;
-    if(!computerUsed){computerUsed=true;remember('penthouse-computer');}
-    oldPose={position:camera.position.clone(),target:controls.target.clone(),view:currentView};
+        oldPose={position:camera.position.clone(),target:controls.target.clone(),view:currentView};
     screenDirty=true;refreshScreen(true);
     selectView('computer');startFlight(computerPose(),{computer:'enter',fromBlend:0,fromBackdrop:0,fromAlignment:0});
     if(!reduced)prepareComputer();else{roomChrome.forEach(el=>el.inert=true);roomBack.focus({preventScroll:true});}
@@ -479,24 +488,39 @@
     computerAlignment=alignment;
     drawComputer(blendRect(projectedScreenRect(),computerRect(),alignment),opacity,backdrop);
   }
-  function toggleCeiling() {
-    lightOn=!lightOn;
+  function toggleCeiling() { setCeiling(!lightOn); }
+  function setCeiling(on) {
+    lightOn=on;
     ceilingLights.forEach(light=>{light.intensity=lightOn?2.4:0;});
     bounceMaterials.forEach(material=>{material.lightMapIntensity=lightOn?1:0;});
     ceilingDiffusers.forEach(mesh=>{mesh.material.emissiveIntensity=lightOn?1.55:0;mesh.material.color.set(lightOn?0xffe9ce:0x5f6261);});
     lights.ceilingShadow.intensity=lightOn?.22:0;
     probeDirty=true;
-    const button=document.getElementById('ceiling-toggle');button.setAttribute('aria-pressed',String(lightOn));button.querySelector('.kc-label').textContent=lightOn?'Ceiling':'Ceiling off';
   }
-  function setMood() {
-    // This scene has one time of day. Keep the public method compatible with callers.
-    mood='night';city.setMood('night');weather?.setMood('night');scene.fog.color.set(0x243e4b).convertSRGBToLinear();scene.fog.density=.0010;
-    lights.hemi.color.set(0x779ab4);lights.hemi.intensity=.17;lights.sun.color.set(0x759ab2);lights.sun.intensity=.045;lights.fill.intensity=.2;
-    lights.cityCyan.intensity=.65;lights.cityRose.intensity=.38;
-    renderer.toneMappingExposure=1.08;if(outputPass)outputPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;probeDirty=true;
+  // One room, three lightings. The visitor's clock picks one (penthouse-time.js);
+  // the city, weather, glass and sound follow the same name.
+  const MOODS={
+    night:{fog:0x243e4b,density:.0010,hemi:[0x779ab4,0x293c43,.17],sun:[0x759ab2,.045,[35,20,-65]],fill:[0xa9c9d2,.2],window:[0x6fc5df,.65,0xc876b6,.38],exposure:1.08,bloom:[.22,.75]},
+    morning:{fog:0xecc09a,density:.0013,hemi:[0xf3e4d2,0x8d7a69,.75],sun:[0xffb673,12,[38,17,-56]],fill:[0xf0e2d2,.22],window:[0xffe2c4,1.5,0xffe2c4,1.3],exposure:.92,bloom:[.10,1.6]},
+    noon:{fog:0xb9d3e2,density:.0012,hemi:[0xdcecf8,0x8f8a80,.95],sun:[0xfff1de,8,[14,46,-40]],fill:[0xe6eef4,.3],window:[0xe4f1fb,1.9,0xe4f1fb,1.7],exposure:.92,bloom:[.08,1.8]}
+  };
+  function setMood(name) {
+    if(!MOODS[name])name=mood;mood=name;const m=MOODS[name];root.dataset.time=name;
+    city.setMood(name);weather?.setMood(name);if(weather)weather.group.visible=name==='night';extras?.setMood(name);
+    scene.fog.color.set(m.fog).convertSRGBToLinear();scene.fog.density=m.density;
+    lights.hemi.color.set(m.hemi[0]);lights.hemi.groundColor.set(m.hemi[1]);lights.hemi.intensity=m.hemi[2];
+    lights.sun.color.set(m.sun[0]);lights.sun.intensity=m.sun[1];lights.sun.position.set(...m.sun[2]);
+    lights.fill.color.set(m.fill[0]);lights.fill.intensity=m.fill[1];
+    lights.cityCyan.color.set(m.window[0]);lights.cityCyan.intensity=m.window[1];lights.cityRose.color.set(m.window[2]);lights.cityRose.intensity=m.window[3];
+    if(bloomPass){bloomPass.strength=m.bloom[0];bloomPass.threshold=hdrEnabled?m.bloom[1]:.80;}
+    renderer.toneMappingExposure=m.exposure;if(outputPass)outputPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;
+    renderer.shadowMap.needsUpdate=true;probeDirty=true;
+  }
+  function paintMotion() {
+    const button=document.getElementById('motion-toggle');button.setAttribute('aria-pressed',String(moving));button.textContent=moving?'on':'off';
   }
   function toggleMotion() {
-    moving=!moving;document.getElementById('motion-toggle').setAttribute('aria-pressed',String(moving));document.querySelector('#motion-toggle .kc-label').textContent=moving?'Motion':'Still';
+    moving=!moving;paintMotion();
   }
   // Rasterising the desktop is a long main-thread task. From across the room the
   // monitor is a few dozen pixels, so only refresh it when it can be read.
@@ -527,49 +551,6 @@
     // Through the glass, the city's signs, spinners and whale come first.
     if(first?.object.name.startsWith('GLASS_')&&extras){const outside=extras.pick(event);if(outside)return outside;}
     return first?.object.userData.hotspot||null;
-  }
-  function remembered(key) { try { return localStorage.getItem(key)==='1'; } catch(_) { return false; } }
-  function remember(key) { try { localStorage.setItem(key,'1'); } catch(_) { /* storage is optional */ } }
-  // First-visit guidance: a short card names the three things the room does, then
-  // a quiet chip keeps the basics in view. Returning visitors only get the chip.
-  const coach=(()=>{
-    const card=document.getElementById('room-coach'),chip=document.getElementById('room-hint');
-    let active=false,timer=0,idleTimer=0;
-    function quietChip() {
-      chip?.classList.remove('visible');clearTimeout(idleTimer);
-      // Bring the reminder back after a long pause, in case the visitor is stuck.
-      idleTimer=setTimeout(()=>{if(!inComputer)chip?.classList.add('visible');},25000);
-    }
-    function dismiss() {
-      if(!active)return;active=false;clearTimeout(timer);remember('penthouse-coach');
-      card.classList.remove('visible');setTimeout(()=>{if(!active)card.hidden=true;},320);
-      chip?.classList.add('visible');
-    }
-    function show() {
-      if(!card)return;
-      if(remembered('penthouse-coach')){chip?.classList.add('visible');return;}
-      active=true;card.hidden=false;requestAnimationFrame(()=>card.classList.add('visible'));
-      timer=setTimeout(dismiss,reduced?14000:10000);
-    }
-    function interacted() { if(active)dismiss();else quietChip(); }
-    cleanups.push(()=>{clearTimeout(timer);clearTimeout(idleTimer);});
-    return {show,dismiss,interacted};
-  })();
-  const computerHint=document.getElementById('computer-hint');
-  let computerUsed=remembered('penthouse-computer'),hintAllowed=false,hintX=-1,hintY=-1,hintShown=false;
-  // A label pinned above the monitor until the visitor first opens the computer.
-  function updateComputerHint() {
-    if(!computerHint)return;
-    let show=hintAllowed&&!computerUsed&&!inComputer&&!flight&&!!screenBounds&&!controls?.isDragging();
-    if(show){
-      const center=screenBounds.getCenter(new T.Vector3()).project(camera);
-      show=center.z<1&&Math.abs(center.x)<.92&&Math.abs(center.y)<.85;
-      if(show){
-        const rect=projectedScreenRect(),x=Math.round(rect.x+rect.w/2),y=Math.round(rect.y);
-        if(x!==hintX||y!==hintY){hintX=x;hintY=y;computerHint.style.transform=`translate(${x}px,${y}px) translate(-50%,calc(-100% - 12px))`;}
-      }
-    }
-    if(show!==hintShown){hintShown=show;computerHint.classList.toggle('visible',show);computerHint.tabIndex=show?0:-1;}
   }
   function setDesktopAmbient(on) { window.Mac?.setAmbient?.(on); }
   function wire() {
@@ -602,21 +583,18 @@
       hoverAt(e);
     });
     on(canvas,'pointermove',e=>{
-      if(down&&!down.moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>=5){down.moved=true;coach.interacted('look');}
+      if(down&&!down.moved&&Math.hypot(e.clientX-down.x,e.clientY-down.y)>=5)down.moved=true;
       if(down){if(down.moved)canvas.style.cursor='grabbing';return;}
       queueHover(e);
     });
     on(canvas,'pointerleave',()=>{down=null;clearHoverFeedback();tip.classList.remove('visible');canvas.style.cursor='grab';});
     on(canvas,'pointercancel',()=>{down=null;clearHoverFeedback();tip.classList.remove('visible');});
     on(controls,'start',()=>{clearHoverFeedback();tip.classList.remove('visible');});
-    on(canvas,'wheel',()=>coach.interacted('walk'),{passive:true});
     on(window,'blur',()=>{down=null;clearHoverFeedback();tip.classList.remove('visible');});
     document.querySelectorAll('[data-view]').forEach(b=>on(b,'click',()=>goTo(b.dataset.view)));
-    on(document.getElementById('enter-computer'),'click',enterComputer);on(document.getElementById('room-back'),'click',()=>exitComputer());
-    on(document.getElementById('ceiling-toggle'),'click',toggleCeiling);on(document.getElementById('motion-toggle'),'click',toggleMotion);
-    const help=document.getElementById('room-help');const openHelp=()=>{if(!help.open){coach.dismiss();help.showModal();}};on(document.getElementById('help-toggle'),'click',openHelp);on(document.getElementById('help-close'),'click',()=>help.close());
-    on(document.getElementById('coach-close'),'click',()=>coach.dismiss());on(document.getElementById('coach-help'),'click',openHelp);
-    on(document.getElementById('computer-hint'),'click',enterComputer);
+    document.querySelectorAll('[data-enter-computer]').forEach(b=>on(b,'click',enterComputer));on(document.getElementById('room-back'),'click',()=>exitComputer());
+    on(document.getElementById('motion-toggle'),'click',toggleMotion);
+    const help=document.getElementById('room-help');const openHelp=()=>{if(!help.open)help.showModal();};on(document.getElementById('help-close'),'click',()=>help.close());
     on(window,'keydown',e=>{
       if(help.open)return;
       if(e.key==='Escape'){if(e.defaultPrevented)return;if(inComputer||flight?.computer)exitComputer();else if(!extras?.onKey(e))goTo('room');return;}
@@ -643,6 +621,7 @@
     const loading=document.getElementById('loading');loading.style.opacity='1';loading.style.display='flex';loading.innerHTML='';const panel=document.createElement('div');panel.className='term error-actions';panel.style.display='block';const text=document.createElement('p');text.textContent=message;panel.append(text);const link=document.createElement('a');link.href='?as='+owner.key+'&scene=desktop';link.textContent='Open the accessible desktop';panel.append(link);loading.append(panel);
   }
   function updateStormLighting(strength) {
+    if(mood!=='night')return;
     // Reuse the existing fixed-direction light and its cached shadows. The floor
     // captures this flash naturally; no cubemap rebake or extra scene pass is needed.
     lights.sun.intensity=.045+strength*.72;
@@ -674,7 +653,7 @@
       if(p===1)finishFlight();
     }
     if(!flight&&!inComputer)controls.update(dt);extras?.update();workstation?.update(elapsed);city.update(elapsed,moving&&!reduced);updateStormLighting(city.getLightningIntensity());const hologramLight=city.getHologramLight();weather?.setHologramLight(hologramLight?{...hologramLight,strength:hologramLight.intensity}:null);weather?.update(elapsed);if(probeDirty)refreshRoomProbe();weather?.capture(renderer,scene,camera,[floorReflection]);if(composer)composer.render(dt);else renderer.render(scene,camera);
-    updateComputerHint();monitorFrame(now);
+    monitorFrame(now);
     return true;
   }
   async function init() {
@@ -690,32 +669,35 @@
       renderer=new T.WebGLRenderer({antialias:!hasPostFXAA,alpha:false,powerPreference:'high-performance'});renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(renderPixelRatio());hdrEnabled=!!(T.EffectComposer&&T.RenderPass&&T.UnrealBloomPass&&T.ShaderPass&&T.CopyShader&&renderer.capabilities.isWebGL2&&renderer.extensions.has('EXT_color_buffer_float'));
       // Keep this stable before any material compiles: Three r128 does not always
       // invalidate its program cache when only the renderer tone-mapping mode changes.
-      renderer.outputEncoding=hdrEnabled?T.LinearEncoding:T.sRGBEncoding;renderer.toneMapping=hdrEnabled?T.NoToneMapping:T.ACESFilmicToneMapping;renderer.toneMappingExposure=.97;renderer.shadowMap.enabled=!lite;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.domElement.id='gl';renderer.domElement.setAttribute('aria-label',owner.short+'’s penthouse overlooking a futuristic city. Use the room controls or keyboard shortcuts to explore.');renderer.domElement.setAttribute('role','img');document.body.append(renderer.domElement);
+      renderer.outputEncoding=hdrEnabled?T.LinearEncoding:T.sRGBEncoding;renderer.toneMapping=hdrEnabled?T.NoToneMapping:T.ACESFilmicToneMapping;renderer.toneMappingExposure=.97;renderer.shadowMap.enabled=!lite;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.domElement.id='gl';renderer.domElement.setAttribute('aria-label',owner.short+'’s penthouse overlooking a futuristic city. Drag or use the arrow keys to look around.');renderer.domElement.setAttribute('role','img');document.body.append(renderer.domElement);
       camera=new T.PerspectiveCamera(innerWidth<700?58:52,innerWidth/innerHeight,.1,4000);const start=pose('room');camera.position.copy(start.position);
       controls=window.PenthouseLook.create(T,camera,renderer.domElement,{target:start.target});
       arrival?.stage('Opening the room and city…');arrival?.progress('city',.05);
       environment();const lighting=await fetch('shared/assets/city-lighting.json').then(r=>{if(!r.ok)throw new Error('City lighting could not load');return r.json();});
-      city=window.PenthouseCity.create(T,{lite,reducedMotion:reduced,lighting});city.group.scale.setScalar(4);scene.add(city.group);
+      city=window.PenthouseCity.create(T,{lite,reducedMotion:reduced,lighting,whaleOnly:true});city.group.scale.setScalar(4);scene.add(city.group);
       await Promise.all([loadPenthouse().then(()=>arrival?.progress('room',1)),city.loadLighting().then(()=>arrival?.progress('city',1))]);if(disposed)return;
-      arrival?.stage('Bringing the streets to life…');arrival?.progress('traffic',.05);
-      const [traffic,hologram]=await Promise.all(['spinner.glb','holographic-whale.glb'].map(name=>new Promise((resolve,reject)=>new T.GLTFLoader().load('shared/assets/models/city/'+name,resolve,undefined,reject))));
-      if(disposed){[traffic,hologram].forEach(g=>g.scene.traverse(o=>{o.geometry?.dispose();if(o.material)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>m.dispose());}));return;}
-      city.setCarModel(traffic.scene);city.setWhaleModel(hologram);
+      arrival?.stage('Waking the whale…');arrival?.progress('traffic',.05);
+      const hologram=await new Promise((resolve,reject)=>new T.GLTFLoader().load('shared/assets/models/city/holographic-whale.glb',resolve,undefined,reject));
+      if(disposed){hologram.scene.traverse(o=>{o.geometry?.dispose();[].concat(o.material||[]).forEach(m=>m.dispose());});return;}
+      city.setWhaleModel(hologram);
       // Room area lights cannot reach the city; skip their per-pixel cost there.
       window.PenthouseLightingOptimization?.excludeAreaLights?.(city.group);
       arrival?.progress('traffic',1);arrival?.stage('Opening the view…');arrival?.progress('view',.1);
       weatherQuality.captureScale=lite?Math.min(.5,quality.captureScale):quality.captureScale;
       weather=window.PenthouseWeather?.create(T,{lite,quality:weatherQuality});if(weather){scene.add(weather.group);weather.resize(innerWidth,innerHeight);}
       buildPostprocessing();setMood();
+      // The room opens by city light; the ceiling panels are a click (or L) away.
+      setCeiling(false);
       // Optional review view keeps exposure fixed while isolating aerial perspective.
       if(new URLSearchParams(location.search).get('review')==='clear'){scene.fog.density=0;city.setAtmosphere(false);}
       wire();
       try{
-        extras=window.PenthouseExtras?.attach({T,scene,camera,controls,city,renderer,roomModel,owner,hotspot,on,enterComputer,
+        extras=window.PenthouseExtras?.attach({T,scene,camera,controls,city,renderer,roomModel,owner,hotspot,on,enterComputer,say:sayLine,
           baseFov:()=>innerWidth<700?58:52,reduced:()=>reduced||!moving,isFlying:()=>!!flight,isInComputer:()=>inComputer,isFlyingToComputer:()=>!!flight?.computer})||null;
       }catch(error){console.warn('Penthouse extras unavailable',error);extras=null;}
+      extras?.setMood(mood);
       if(search.has('perf')){perfPanel=document.createElement('pre');perfPanel.id='perf-panel';perfPanel.className='room-ui';document.body.append(perfPanel);renderer.info.autoReset=false;}
-      screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');document.querySelector('#motion-toggle .kc-label').textContent=moving?'Motion':'Still';document.getElementById('motion-toggle').setAttribute('aria-pressed',String(moving));
+      screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');paintMotion();sayLine();
       ready=true;window.__sceneLoaded=true;
       if(composer)composer.render(0);else renderer.render(scene,camera);
       // The room/workstation are the only shadow casters; neither they nor the
@@ -733,7 +715,6 @@
             cancelAnimationFrame(frame);frame=requestAnimationFrame(firstFrame);return;
           }
           if(arrival)arrival.finish();else{const loading=document.getElementById('loading');loading.style.display='none';}
-          hintAllowed=true;coach.show();
         } catch(error) {
           cancelAnimationFrame(frame);frame=0;
           console.error('Penthouse scene failed',error);

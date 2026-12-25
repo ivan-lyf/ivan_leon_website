@@ -8,9 +8,9 @@
       options = options || {};
       var group = new T.Group(); group.name = 'KUJIRA | Projected humpback';
       var animal = new T.Group(); group.add(animal);
-      var geometries = [], materials = [], loaded = false, disposed = false, time = 0;
+      var halos = [], geometries = [], materials = [], loaded = false, disposed = false, time = 0;
       var axisVector = new T.Vector3();
-      var uniforms = { uTime:{value:0}, uGain:{value:1}, uLayer:{value:0}, uBoost:{value:1} };
+      var uniforms = { uTime:{value:0}, uGain:{value:1}, uLayer:{value:0}, uBoost:{value:1}, uDay:{value:0} }, day=false;
       var state = {position:[-3,9,-108],axis:[1,0,0],color:[.035,.43,.72],radius:32,halfLength:12,intensity:.6};
       var vertex = [
         'uniform float uTime; varying vec3 vBody; varying vec3 vNormal; varying vec3 vView;',
@@ -25,7 +25,7 @@
         ' vView=-mv.xyz;vNormal=normalize(normalMatrix*normal);gl_Position=projectionMatrix*mv;}'
       ].join('\n');
       var fragment = [
-        'uniform float uTime,uGain,uLayer,uBoost;varying vec3 vBody,vNormal,vView;',
+        'uniform float uTime,uGain,uLayer,uBoost,uDay;varying vec3 vBody,vNormal,vView;',
         'float hash(vec3 p){return fract(sin(dot(p,vec3(27.17,91.73,43.57)))*43758.5453);}',
         'void main(){',
         // Rounded normalized vectors can have a dot product slightly above one.
@@ -53,11 +53,14 @@
         ' float thin=1.-.24*clamp((abs(vBody.z)-2.)/5.,0.,1.)-.18*clamp((-vBody.x-7.)/7.,0.,1.);',
         ' float opacity=signal*thin*(uLayer>.5?.10:1.);',
         ' vec3 energy=tint*(.63+volume*.85+rim*.95+stripe*.25+broad*.10)*uGain*uBoost;',
-        ' gl_FragColor=vec4(energy,opacity*optical);',
+        // Added light disappears against a bright sky, so by day the projection is
+        // painted over it instead: the same strata, in deeper blue.
+        ' vec3 painted=mix(vec3(.004,.055,.22),vec3(.04,.30,.66),clamp(stripe*.35+rim*.75,0.,1.))*(1.+(uBoost-1.)*.5);',
+        ' gl_FragColor=vec4(mix(energy,painted,uDay),mix(opacity,clamp(opacity*5.,0.,.92),uDay)*optical);',
         '}'
       ].join('\n');
       function shader(layer,gain){
-        var m = new T.ShaderMaterial({uniforms:{uTime:uniforms.uTime,uGain:{value:gain},uLayer:{value:layer},uBoost:uniforms.uBoost},vertexShader:vertex,fragmentShader:fragment,
+        var m = new T.ShaderMaterial({uniforms:{uTime:uniforms.uTime,uGain:{value:gain},uLayer:{value:layer},uBoost:uniforms.uBoost,uDay:uniforms.uDay},vertexShader:vertex,fragmentShader:fragment,
           transparent:true,depthWrite:false,depthTest:true,side:T.DoubleSide,blending:T.AdditiveBlending,extensions:{derivatives:true}});
         m.name=layer?'Projection | Inner depth layer':'Projection | Fixed scan strata';materials.push(m);return m;
       }
@@ -92,7 +95,7 @@
             var inner=new T.Mesh(g,innerMaterial);inner.name='Projection | Recessed body light';inner.scale.set(1,.87,.87);inner.renderOrder=3;inner.frustumCulled=false;animal.add(inner);
             // Volumetric scatter shell: light from the projection lighting the rain
             // around the body. Bright through the core, gone at the silhouette.
-            var halo=new T.Mesh(g,haloMaterial);halo.name='Projection | Rain scatter envelope';halo.scale.set(1.08,1.45,1.45);halo.renderOrder=2;halo.frustumCulled=false;animal.add(halo);
+            var halo=new T.Mesh(g,haloMaterial);halo.name='Projection | Rain scatter envelope';halo.scale.set(1.08,1.45,1.45);halo.renderOrder=2;halo.visible=!day;halos.push(halo);halo.frustumCulled=false;animal.add(halo);
           }
         });
         releaseSource(root);loaded=true;update(time);return group;
@@ -135,10 +138,15 @@
         state.position[0]=px;state.position[1]=py;state.position[2]=pz;
         axisVector.set(1,0,0).applyQuaternion(animal.quaternion);
         state.axis[0]=axisVector.x;state.axis[1]=axisVector.y;state.axis[2]=axisVector.z;
-        state.intensity=loaded?1.0+Math.sin(time*.13)*.06:0;
+        state.intensity=loaded?(1.0+Math.sin(time*.13)*.06)*(day?.08:1):0;
+      }
+      function setDay(on){
+        day=!!on;uniforms.uDay.value=day?1:0;points.visible=!day;halos.forEach(function(h){h.visible=!day;});
+        [shellMaterial,detailMaterial,innerMaterial].forEach(function(m){m.blending=day?T.NormalBlending:T.AdditiveBlending;});
+        update(time);
       }
       update(0);
-      return {group:group,load:load,update:update,getLightState:function(){return state;},
+      return {group:group,setDay:setDay,load:load,update:update,getLightState:function(){return state;},
         react:function(){if(reactStart<0)reactStart=performance.now();update(time);},reacting:function(){return reactStart>=0;},
         getAnimal:function(){return animal;},getStats:function(){return {loaded:loaded,meshes:animal.children.filter(function(o){return o.isMesh;}).length,internalParticles:count,lengthMetres:29.2,periodSeconds:Math.PI*2/.022};},dispose:function(){if(disposed)return;disposed=true;geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});group.clear();}};
     }

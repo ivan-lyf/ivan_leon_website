@@ -1,10 +1,9 @@
 /* Penthouse extras: the playful layer on top of the room.
- *   - Fogged glass: condensation gathers low on the panes. Press W (or the Wipe
- *     key) and drag on the glass to wipe it clear; the rain slowly fogs it again.
- *   - The holographic whale answers when hailed (click it, or H).
- *   - Flying traffic: click a spinner to follow it (F); P sets off the police
- *     chase. The view only tracks what can be seen through the glass, so it
- *     never parks on a wall; pressing the same key again lets go.
+ *   - Fogged glass: condensation gathers low on the panes. Press W and drag on
+ *     the glass to wipe it clear; the rain slowly fogs it again.
+ *   - The holographic whale answers when hailed (click it, or H). The view only
+ *     tracks it while it can be seen through the glass, so it never parks on a
+ *     wall; hailing again lets go.
  *   - The desk keyboard mirrors real keystrokes (wired in penthouse-scene.js).
  *   - A turntable plays the domain owner's Now Playing list (M).
  * The scene calls patchGlass() while loading and attach(ctx) once the room,
@@ -19,13 +18,13 @@
   const SIDE = WALL.zFront - WALL.zBack, BACK = WALL.xMax - WALL.xMin, SPAN = SIDE * 2 + BACK;
   const MASK_W = 1024, MASK_H = 216;
   let mask = null, maskCtx = null, maskTex = null;
-  const fogUniforms = { uWipe: { value: null }, uFog: { value: .55 } };
+  const fogUniforms = { uWipe: { value: null }, uFog: { value: .55 }, uFogColor: { value: null } };
   function ensureMask(T) {
     if (mask) return;
     mask = document.createElement('canvas'); mask.width = MASK_W; mask.height = MASK_H;
     maskCtx = mask.getContext('2d'); maskCtx.fillStyle = '#000'; maskCtx.fillRect(0, 0, MASK_W, MASK_H);
     maskTex = new T.CanvasTexture(mask); maskTex.minFilter = T.LinearFilter; maskTex.generateMipmaps = false;
-    fogUniforms.uWipe.value = maskTex;
+    fogUniforms.uWipe.value = maskTex; fogUniforms.uFogColor.value = new T.Vector3(.16, .19, .21);
   }
   // Unroll the three glass walls into one strip: left wall, back wall, right wall.
   function wallCoord(p) {
@@ -40,13 +39,13 @@
     const previous = material.onBeforeCompile, key = material.customProgramCacheKey;
     material.onBeforeCompile = function (shader, renderer) {
       if (previous) previous.call(this, shader, renderer);
-      shader.uniforms.uWipe = fogUniforms.uWipe; shader.uniforms.uFog = fogUniforms.uFog;
+      shader.uniforms.uWipe = fogUniforms.uWipe; shader.uniforms.uFog = fogUniforms.uFog; shader.uniforms.uFogColor = fogUniforms.uFogColor;
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vFogWorld;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvFogWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
-varying vec3 vFogWorld; uniform sampler2D uWipe; uniform float uFog;
+varying vec3 vFogWorld; uniform sampler2D uWipe; uniform float uFog; uniform vec3 uFogColor;
 float fogHash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 45758.5); }
 float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
   return mix(mix(fogHash(i), fogHash(i+vec2(1.,0.)), q.x), mix(fogHash(i+vec2(0.,1.)), fogHash(i+vec2(1.,1.)), q.x), q.y); }`)
@@ -60,7 +59,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
   float grain = fogNoise(vec2(s, p.y) * 1.6) * .6 + fogNoise(vec2(s, p.y) * 6.1) * .4;
   float band = smoothstep(.72, .0, w.y);
   float fogged = uFog * band * (.6 + .4 * grain) * (1. - cleared);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(.16, .19, .21), fogged * .85);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, uFogColor, fogged * .85);
   gl_FragColor.a = gl_FragColor.a + (1. - gl_FragColor.a) * fogged * .62;
 }`);
     };
@@ -70,10 +69,6 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
 
   /* --------------------------------------------------------------- helpers */
   function el(tag, cls, html) { const n = document.createElement(tag); if (cls) n.className = cls; if (html != null) n.innerHTML = html; return n; }
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
-  function keycap(key, label, cls, attrs) {
-    return `<button type="button" class="kc ${cls || ''}" ${attrs || ''}><span class="kc-key">${esc(key)}</span><span class="kc-label">${esc(label)}</span></button>`;
-  }
   function canvasTex(T, w, h, draw, srgb = true) {
     const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c); if (srgb) t.encoding = T.sRGBEncoding; t.anisotropy = 4; return t;
@@ -85,22 +80,10 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     const group = new T.Group(); group.name = 'Penthouse extras'; scene.add(group);
     const disposables = [];
     const own = x => { disposables.push(x); return x; };
-    const state = { wipe: false, deck: false, focus: null, status: '' };
+    const state = { wipe: false, deck: false, focus: null };
     const raycaster = new T.Raycaster(), ndc = new T.Vector2(), v = new T.Vector3(), v2 = new T.Vector3();
-    const statusEl = document.getElementById('room-status');
     const timers = [];
 
-    function setStatus(text) {
-      state.status = text || '';
-      if (statusEl) statusEl.textContent = state.status || defaultStatus();
-    }
-    function defaultStatus() {
-      const d = new Date(), hh = String(d.getHours()).padStart(2, '0'), mm = String(d.getMinutes()).padStart(2, '0');
-      return `PH 88 · ${ctx.owner.short.toUpperCase()} · ${hh}:${mm}`;
-    }
-    timers.push(setInterval(() => { if (!state.status) setStatus(''); }, 15000));
-    setStatus('');
-    function pressed(id, on) { const b = document.getElementById(id); if (b) b.setAttribute('aria-pressed', String(!!on)); }
     function toScreen(world, out) {
       v2.copy(world).project(camera);
       out.x = (v2.x + 1) / 2 * innerWidth; out.y = (1 - v2.y) / 2 * innerHeight; out.z = v2.z;
@@ -112,24 +95,22 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     // control back after `seconds`, on any drag, or when a preset flight starts.
     function baseFov() { return ctx.baseFov(); }
     function focusOn(source, opts = {}) {
-      endFocus(false);
+      endFocus();
       const reduced = ctx.reduced();
       const point = typeof source === 'function' ? source : () => source;
       // Reduced motion: turn once toward the target instead of tracking it.
       const fixed = reduced ? point(new T.Vector3()).clone() : null;
       controls.focus(fixed || (out => point(out)));
-      state.focus = { kind: opts.kind || '', until: performance.now() + (opts.seconds || 6) * 1000, fov: opts.fov || baseFov() * .62, label: opts.label || '', onEnd: opts.onEnd };
-      if (opts.label) setStatus(opts.label);
+      state.focus = { kind: opts.kind || '', until: performance.now() + (opts.seconds || 6) * 1000, fov: opts.fov || baseFov() * .62, onEnd: opts.onEnd };
     }
-    function endFocus(silent) {
+    function endFocus() {
       if (!state.focus) return;
       const done = state.focus; state.focus = null; controls.focus(null);
-      if (!silent && done.label && state.status === done.label) setStatus('');
       done.onEnd?.();
     }
     function updateFocus(dt) {
       if (state.focus && (ctx.isFlying() || ctx.isInComputer() || !controls.isFocused() || performance.now() > state.focus.until)) {
-        endFocus(false);
+        endFocus();
         if (ctx.isFlying()) { camera.fov = baseFov(); camera.updateProjectionMatrix(); }
       }
       const goal = state.focus ? state.focus.fov : baseFov();
@@ -143,13 +124,20 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     /* ---------------------------------------------------- glass wiping */
     const glassMeshes = [];
     ctx.roomModel.traverse(o => { if (o.isMesh && o.name.startsWith('GLASS_')) glassMeshes.push(o); });
-    let wiping = null, wipeIdle = 999, fogGoal = .55;
+    let wiping = null, wipeIdle = 999, fogBase = .55, fogGoal = fogBase;
+    // Cold rain or a cool morning mists the panes; at noon they are clear until
+    // someone breathes on them.
+    function setMood(name) {
+      fogBase = name === 'noon' ? 0 : name === 'morning' ? .1 : .55; if (!state.wipe) fogGoal = fogBase;
+      if (name === 'night') fogUniforms.uFogColor.value.set(.16, .19, .21); else fogUniforms.uFogColor.value.set(.72, .74, .74);
+      audio?.setRain(name === 'night');
+    }
     function setWipe(on) {
-      state.wipe = !!on; pressed('wipe-toggle', state.wipe);
+      state.wipe = !!on;
       // Breathing on the glass: the panes fog up more while wipe mode is on.
-      fogGoal = state.wipe ? 1 : .55;
+      fogGoal = state.wipe ? 1 : fogBase;
       ctx.renderer.domElement.classList.toggle('wipe-mode', state.wipe);
-      setStatus(state.wipe ? 'WIPE · drag on the glass · W to stop' : '');
+      ctx.say();
     }
     function glassPoint(e) {
       ndc.set(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); raycaster.setFromCamera(ndc, camera);
@@ -233,56 +221,9 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     function whalePoint(out) { const a = whale?.getAnimal?.(); if (!a) return null; return a.getWorldPosition(out); }
     function hailWhale() {
       if (!whale) return;
-      if (state.focus?.kind === 'whale') { endFocus(false); return; }
+      if (state.focus?.kind === 'whale') { endFocus(); return; }
       whale.react(); audio?.whaleCall();
-      focusOn(tracker(() => [whalePoint], 2500), { kind: 'whale', seconds: 7, fov: baseFov() * .72, label: 'KUJIRA · the whale heard you' });
-    }
-
-    /* ---------------------------------------------------- traffic */
-    const traffic = city.traffic;
-    function carPoint(index) {
-      return out => { const car = traffic?.getCars?.()[index]; if (!car?.position) return null; return traffic.group.localToWorld(out.copy(car.position)); };
-    }
-    function followCar(index) {
-      const car = traffic?.getCars?.()[index]; if (!car) return;
-      const name = car.police ? 'PURSUIT UNIT' : 'SPINNER ' + String(index + 1).padStart(2, '0');
-      audio?.whoosh(0, 1);
-      // Let go once the spinner has been out of sight (behind a wall) for a moment.
-      const point = carPoint(index);
-      focusOn(tracker(() => [point], 1200), { kind: 'car', seconds: 8, fov: baseFov() * .45, label: 'FOLLOWING · ' + name });
-    }
-    // The chase runs on its own clock; the camera rides along with whichever
-    // car of the pursuit lane is in view (the police first), never a wall.
-    let chase = null;
-    function chaseCandidates() {
-      const cars = (traffic.getCars() || []).filter(c => c.route === 0 && c.position);
-      cars.sort((a, b) => (b.police - a.police));
-      return cars.map(c => carPoint(c.index));
-    }
-    function startChase() {
-      if (!traffic?.chase) return;
-      if (chase) { stopChase(); return; }
-      traffic.chase(10);
-      chase = { until: performance.now() + 10000, siren: audio?.siren(9) || null };
-      pressed('chase-start', true);
-      focusOn(tracker(chaseCandidates, 4000), { kind: 'chase', seconds: 10, fov: baseFov() * .5, label: 'PURSUIT · lane 0 · stay clear' });
-    }
-    function stopChase() {
-      if (!chase) return false;
-      const c = chase; chase = null;
-      traffic?.chase?.(0); c.siren?.(); pressed('chase-start', false);
-      if (state.focus?.kind === 'chase') endFocus(false);
-      return true;
-    }
-    function nearestCar(x, y, radius) {
-      let best = null, bestD = radius; const out = {};
-      (traffic?.getCars?.() || []).forEach(car => {
-        if (!car.position) return;
-        toScreen(traffic.group.localToWorld(v.copy(car.position)), out);
-        if (out.z > 1) return;
-        const d = Math.hypot(out.x - x, out.y - y); if (d < bestD) { bestD = d; best = car; }
-      });
-      return best;
+      focusOn(tracker(() => [whalePoint], 2500), { kind: 'whale', seconds: 7, fov: baseFov() * .72 });
     }
 
     /* ---------------------------------------------------- personal objects */
@@ -322,25 +263,24 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     const led = mesh(new T.SphereGeometry(.018, 12, 8), std(0x331a00, .3, 0, { emissive: new T.Color(0xffa23a), emissiveIntensity: 0 }), tt, [.62, .2, .58]);
     [-.5, -.3].forEach(xk => mesh(new T.CylinderGeometry(.04, .04, .04, 16), std(0xb9bec4, .3, .85), tt, [xk + .9, .225, .42]));
     group.add(tt);
-    ctx.hotspot(tt, 'Play a record · M', () => { if (!closeDeck()) openDeck(); });
+    ctx.hotspot(tt, 'Play a record', () => { if (!closeDeck()) openDeck(); });
     let armAngle = 0;
 
     /* ---------------------------------------------------- record deck UI */
     const crate = window.PROFILES?.[ctx.owner.key]?.nowPlaying || [];
     const tracks = crate.filter(t => /open\.spotify\.com\/track\/([A-Za-z0-9]+)/.test(t.url || ''));
     let track = 0, playing = false, controller = null, apiPromise = null, embedEl = null;
-    const deck = el('aside', 'room-ui hud-panel record-deck'); deck.id = 'record-deck'; deck.hidden = true; document.body.append(deck);
+    const deck = el('aside', 'room-ui'); deck.id = 'record-deck'; deck.hidden = true; document.body.append(deck);
+    deck.setAttribute('aria-label', ctx.owner.short + '’s records');
     deck.innerHTML = `
-      <header class="hud-head"><span class="vfd" id="deck-side">SIDE A</span><span class="hud-kicker">${esc(ctx.owner.short)}’s records</span></header>
-      <p class="deck-title vfd-text" id="deck-title"></p><p class="hud-meta" id="deck-artist"></p>
+      <p class="deck-title" id="deck-title"></p><p class="deck-artist" id="deck-artist"></p>
       <div class="deck-embed" id="deck-embed"></div>
-      <div class="hud-actions">
-        ${keycap(',', 'Prev', '', 'data-act="prev"')}
-        ${keycap('↵', 'Play', 'kc-enter kc-wide', 'data-act="play"')}
-        ${keycap('.', 'Next', '', 'data-act="next"')}
-        ${keycap('Esc', 'Close', 'kc-esc', 'data-act="close"')}
-      </div>
-      <p class="hud-fine">Plays through Spotify’s player · previews without sign-in</p>`;
+      <div class="deck-actions">
+        <button type="button" data-act="play">Play</button>
+        <button type="button" data-act="prev">Previous</button>
+        <button type="button" data-act="next">Next</button>
+        <button type="button" data-act="close">Put it away</button>
+      </div>`;
     embedEl = deck.querySelector('#deck-embed');
     deck.addEventListener('click', e => {
       const act = e.target.closest('[data-act]')?.dataset.act;
@@ -349,12 +289,9 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     function trackUri(t) { return 'spotify:track:' + t.url.match(/track\/([A-Za-z0-9]+)/)[1]; }
     function paintDeck() {
       const t = tracks[track]; if (!t) return;
-      deck.querySelector('#deck-side').textContent = `SIDE A · ${String(track + 1).padStart(2, '0')}/${String(tracks.length).padStart(2, '0')}`;
       deck.querySelector('#deck-title').textContent = t.title; deck.querySelector('#deck-artist').textContent = t.artist;
-      deck.querySelector('[data-act="play"] .kc-label').textContent = playing ? 'Pause' : 'Play';
+      deck.querySelector('[data-act="play"]').textContent = playing ? 'Pause' : 'Play';
       if (labelTrack !== track) { labelTrack = track; drawRecord(t); }
-      setStatus(playing ? `NOW PLAYING · ${t.title} — ${t.artist}` : state.deck ? `RECORD · ${t.title}` : '');
-      pressed('music-toggle', state.deck);
       audio?.setDuck(playing ? 1 : 0);
     }
     function loadApi() {
@@ -386,7 +323,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       })).catch(() => { fallbackEmbed(); return null; });
     }
     function openDeck() {
-      if (!tracks.length) { setStatus('RECORD · no records in this crate'); return; }
+      if (!tracks.length) return;
       state.deck = true; deck.hidden = false; requestAnimationFrame(() => deck.classList.add('visible'));
       paintDeck(); return ensurePlayer();
     }
@@ -411,13 +348,11 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     // Called by the scene's hover/click ray test when the ray leaves through glass.
     function pick(e) {
       const x = e.clientX, y = e.clientY;
-      const car = nearestCar(x, y, 26);
-      if (car) return { name: car.police ? 'Follow the pursuit unit · P chases' : 'Follow this spinner · F', action: () => followCar(car.index) };
       if (whale?.getAnimal) {
         const wp = whalePoint(new T.Vector3()); if (wp) {
           const s = toScreen(wp, {}), edge = toScreen(v.copy(wp).addScaledVector(new T.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), 46), {});
           const radius = Math.hypot(edge.x - s.x, edge.y - s.y);
-          if (s.z < 1 && Math.hypot((x - s.x) / radius, (y - s.y) / (radius * .55)) < 1) return { name: 'Hail the whale · H', action: hailWhale };
+          if (s.z < 1 && Math.hypot((x - s.x) / radius, (y - s.y) / (radius * .55)) < 1) return { name: 'Call the whale', action: hailWhale };
         }
       }
       return null;
@@ -429,8 +364,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       if (k === 'Escape') {
         if (closeDeck()) return true;
         if (state.wipe) { setWipe(false); return true; }
-        if (stopChase()) return true;
-        if (state.focus) { endFocus(false); return true; }
+        if (state.focus) { endFocus(); return true; }
         return false;
       }
       if (e.repeat) return false;
@@ -441,30 +375,14 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
         case 'w': setWipe(!state.wipe); return true;
         case 'm': if (!closeDeck()) openDeck(); return true;
         case 'h': hailWhale(); return true;
-        case 'p': startChase(); return true;
-        case 'f': {
-          if (state.focus?.kind === 'car') { endFocus(false); return true; }
-          const c = nearestCar(innerWidth / 2, innerHeight / 2, Math.max(innerWidth, innerHeight)); if (c) followCar(c.index); return true;
-        }
         case 's': audio?.toggle(); return true;
       }
       return false;
     }
-    // Dock buttons for the extras (the scene wires the original ones).
-    [['wipe-toggle', () => setWipe(!state.wipe)], ['music-toggle', () => (state.deck ? closeDeck() : openDeck())], ['whale-call', hailWhale],
-     ['chase-start', startChase], ['sound-toggle', () => audio?.toggle()]]
+    function paintSound(on) { const b = document.getElementById('sound-toggle'); if (!b) return; b.setAttribute('aria-pressed', String(on)); b.textContent = on ? 'on' : 'off'; }
+    [['wipe-stop', () => setWipe(false)], ['sound-toggle', () => audio?.toggle()]]
       .forEach(([id, fn]) => { const b = document.getElementById(id); if (b) ctx.on(b, 'click', fn); });
-    function paintSound(on) { const b = document.getElementById('sound-toggle'); if (!b) return; b.setAttribute('aria-pressed', String(on)); const l = b.querySelector('.kc-label'); if (l) l.textContent = on ? 'Sound' : 'Muted'; }
     if (audio) { paintSound(!audio.isMuted()); const off = audio.onChange(paintSound); timers.push({ off }); }
-    // On-screen keycaps travel with the physical key, so the HUD reads as a keyboard.
-    function capFor(e) {
-      const k = e.key === '?' ? 'Shift+?' : e.key.length === 1 ? e.key.toUpperCase() : e.key;
-      try { return document.querySelector(`#room-header .kc[aria-keyshortcuts="${CSS.escape(k)}"], #room-footer .kc[aria-keyshortcuts="${CSS.escape(k)}"]`); } catch (_) { return null; }
-    }
-    ctx.on(window, 'keydown', e => { if (!e.metaKey && !e.ctrlKey && !e.altKey) capFor(e)?.classList.add('kc-down'); });
-    ctx.on(window, 'keyup', e => capFor(e)?.classList.remove('kc-down'));
-    ctx.on(window, 'blur', () => document.querySelectorAll('.kc.kc-down').forEach(b => b.classList.remove('kc-down')));
-    if (!tracks.length) document.getElementById('music-toggle')?.setAttribute('hidden', '');
 
     /* ---------------------------------------------------- per frame */
     let lastLightning = 0, lastComputer = false, lastNow = performance.now();
@@ -479,16 +397,15 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       const strike = city.getLightningIntensity?.() || 0;
       if (strike > .35 && lastLightning <= .35) audio?.thunder(strike);
       lastLightning = strike;
-      if (chase && now > chase.until) { chase = null; pressed('chase-start', false); }
       const inComputer = ctx.isInComputer() || ctx.isFlyingToComputer();
       if (inComputer !== lastComputer) { lastComputer = inComputer; audio?.setMuffle(inComputer ? 1 : 0); if (inComputer) setWipe(false); }
     }
     function dispose() {
       timers.forEach(t => (t.off ? t.off() : clearInterval(t)));
-      stopChase(); closeDeck(); controller?.destroy?.(); deck.remove();
+      closeDeck(); controller?.destroy?.(); deck.remove();
       scene.remove(group); disposables.forEach(d => d.dispose?.());
     }
-    return { group, pick, onKey, update, dispose, isBusy: () => !!(state.deck || state.wipe || state.focus), stats: () => ({ tracks: tracks.length, focus: state.focus?.kind || null, chasing: !!traffic?.chasing?.() }) };
+    return { group, pick, onKey, update, dispose, setMood, isWiping: () => state.wipe, isBusy: () => !!(state.deck || state.wipe || state.focus), stats: () => ({ tracks: tracks.length, focus: state.focus?.kind || null }) };
   }
 
   window.PenthouseExtras = { patchGlass, attach, wallCoord };

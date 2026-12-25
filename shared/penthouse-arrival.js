@@ -1,7 +1,8 @@
-/* The arrival is an elevator ride to the penthouse. The floor indicator and the
- * seam light follow actual scene work; no timer simulates progress. When the
- * first frame is ready the doors part over the live room. The overlay stops
- * taking input as the doors start to move, so the reveal never delays the visitor. */
+/* Loading: the room out of focus. A tiny blurred still for the time of day shows
+ * at once, then the live room sharpens out of it as soon as its first frame is
+ * ready (the look is all in penthouse.css). Nothing moves while it loads; real progress still reaches screen
+ * readers, and no timer simulates it. The overlay stops taking input as the fade
+ * starts, so the reveal never delays the visitor. */
 (function () {
   'use strict';
   if (window.ROOM_MODE !== 'penthouse') return;
@@ -9,27 +10,20 @@
   const panel = document.getElementById('arrival');
   if (!overlay || !panel) return;
   const status = document.getElementById('arrival-status');
-  const percent = document.getElementById('arrival-percent');
   const meter = document.getElementById('arrival-progress');
-  const fill = document.getElementById('arrival-fill');
-  // Decorative elevator parts are optional; the accessible readout works without them.
-  const floor = document.getElementById('lift-floor-value');
-  const TOP_FLOOR = 88, DOOR_MS = 1000;
+  const FADE_MS = 450;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const weights = { city: 22, room: 58, traffic: 15, view: 5 };
   const tasks = { city: 0, room: 0, traffic: 0, view: 0 };
   let value = 0, failed = false, finished = false, disposed = false, hideTimer, exitTimer;
   document.documentElement.classList.add('room-loading');
+  if (window.PenthouseTime) document.documentElement.dataset.time = window.PenthouseTime.now();
 
   function render() {
     value = Math.round(Object.keys(weights).reduce((sum, key) => sum + weights[key] * tasks[key], 0));
     // 100 means the first rendered frame is ready, not merely that downloads finished.
     if (!finished) value = Math.min(value, 99);
-    percent.textContent = String(value);
     meter.setAttribute('aria-valuenow', String(value));
-    fill.style.transform = 'scaleX(' + value / 100 + ')';
-    if (floor) floor.textContent = finished ? 'PH' : String(1 + Math.floor(value / 100 * (TOP_FLOOR - 1))).padStart(2, '0');
-    if (overlay.style.setProperty) overlay.style.setProperty('--lift', String(value / 100));
   }
   function progress(task, fraction) {
     if (disposed || failed || finished || !Object.prototype.hasOwnProperty.call(weights, task) || !Number.isFinite(fraction)) return;
@@ -46,11 +40,11 @@
     // Reveal immediately once the first frame is ready; no minimum display time.
     exitTimer = setTimeout(() => {
       overlay.classList.add('arrival-leaving');
-      // Room controls appear behind the opening doors rather than after them.
+      // The sentence fades in with the room rather than after it.
       document.documentElement.classList.remove('room-loading');
       hideTimer = setTimeout(() => {
         overlay.style.display = 'none'; overlay.setAttribute('aria-hidden', 'true');
-      }, reduced.matches ? 0 : DOOR_MS);
+      }, reduced.matches ? 0 : FADE_MS);
     }, 0);
   }
   function fail(message) {

@@ -1,20 +1,21 @@
 /* Penthouse sound: everything is synthesized with Web Audio, so there are no
  * audio files or licences. A rain-on-glass bed and a low city hum loop
- * underneath; one-shot voices (whale call, siren, thunder, key clicks, a
- * passing spinner) are built on demand. Nothing plays before the visitor's
+ * underneath; one-shot voices (whale call, thunder, key clicks) are
+ * built on demand. The rain stops for the dry daytime rooms (setRain). Nothing plays before the visitor's
  * first gesture (autoplay policy). The whole mix is low-passed while the
  * visitor is on the computer, and ducks under the record player.
  * API: window.PenthouseAudio.{unlock, setMuted, toggle, isMuted, setMuffle,
- *      setDuck, whaleCall, siren, thunder, keyClick, whoosh, wipe}
+ *      setDuck, setRain, whaleCall, thunder, keyClick, wipe}
  */
 (function () {
   'use strict';
   const KEY = 'penthouse-sound';
   const BED = 0.16;
   let ctx = null, master = null, muffle = null, duck = null, bedGain = null, started = false;
+  let raining = true, rainBus = null;
   let muted = false; try { muted = localStorage.getItem(KEY) === 'off'; } catch (_) {}
   const listeners = new Set();
-  let noise = null, wipeVoice = null, lastClick = 0, whooshTimer = 0;
+  let noise = null, wipeVoice = null, lastClick = 0;
 
   function noiseBuffer(seconds, brown) {
     const len = Math.floor(ctx.sampleRate * seconds), buf = ctx.createBuffer(2, len, ctx.sampleRate);
@@ -39,17 +40,18 @@
     master.connect(duck); duck.connect(muffle); muffle.connect(ctx.destination);
     noise = noiseBuffer(4, false);
     bedGain = ctx.createGain(); bedGain.gain.value = 1; bedGain.connect(master);
+    rainBus = ctx.createGain(); rainBus.gain.value = raining ? 1 : 0; rainBus.connect(bedGain);
 
     // Rain on the glass: band-limited white noise with a slow, uneven swell.
     const rain = loop(noise), rainHp = ctx.createBiquadFilter(), rainLp = ctx.createBiquadFilter(), rainGain = ctx.createGain();
     rainHp.type = 'highpass'; rainHp.frequency.value = 900; rainLp.type = 'lowpass'; rainLp.frequency.value = 5200;
-    rainGain.gain.value = .32; rain.connect(rainHp); rainHp.connect(rainLp); rainLp.connect(rainGain); rainGain.connect(bedGain);
+    rainGain.gain.value = .32; rain.connect(rainHp); rainHp.connect(rainLp); rainLp.connect(rainGain); rainGain.connect(rainBus);
     const swell = ctx.createOscillator(), swellAmt = ctx.createGain(); swell.frequency.value = .07; swellAmt.gain.value = .08;
     swell.connect(swellAmt); swellAmt.connect(rainGain.gain); swell.start();
     // Heavier droplets: sparse filtered ticks.
     (function tick() {
       if (!ctx) return;
-      if (started && !muted && ctx.state === 'running') drop();
+      if (raining && started && !muted && ctx.state === 'running') drop();
       setTimeout(tick, 40 + Math.random() * 140);
     })();
 
@@ -60,7 +62,6 @@
     [[49, .035], [98.3, .018]].forEach(([f, g]) => {
       const o = ctx.createOscillator(), og = ctx.createGain(); o.frequency.value = f; og.gain.value = g; o.connect(og); og.connect(bedGain); o.start();
     });
-    scheduleWhoosh();
   }
   function drop() {
     const s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain(), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
@@ -70,10 +71,6 @@
     s.connect(bp); bp.connect(g);
     if (p) { p.pan.value = Math.random() * 1.6 - .8; g.connect(p); p.connect(bedGain); } else g.connect(bedGain);
     s.start(t, Math.random() * 3, .05);
-  }
-  function scheduleWhoosh() {
-    clearTimeout(whooshTimer);
-    whooshTimer = setTimeout(() => { if (started && !muted) whoosh(Math.random() * 1.6 - .8, .35); scheduleWhoosh(); }, 7000 + Math.random() * 11000);
   }
   function fade(v, secs) {
     if (!master) return;
@@ -113,23 +110,6 @@
     out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.55, t + .35);
     out.gain.setValueAtTime(.55, t + 2.6); out.gain.linearRampToValueAtTime(0, t + 3.7);
   }
-  // A distant two-tone pursuit siren, panned across.
-  function siren(seconds) {
-    if (!ready()) return;
-    const t = ctx.currentTime, dur = seconds || 6, o = ctx.createOscillator(), lfo = ctx.createOscillator(), amt = ctx.createGain();
-    const bp = ctx.createBiquadFilter(), g = voice(0), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    o.type = 'sawtooth'; o.frequency.value = 760; lfo.type = 'square'; lfo.frequency.value = 1.6; amt.gain.value = 170;
-    lfo.connect(amt); amt.connect(o.frequency); bp.type = 'bandpass'; bp.frequency.value = 1100; bp.Q.value = 1.4;
-    o.connect(bp);
-    if (p) { bp.connect(p); p.connect(g); p.pan.setValueAtTime(-.8, t); p.pan.linearRampToValueAtTime(.8, t + dur); } else bp.connect(g);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.045, t + .8); g.gain.setValueAtTime(.045, t + dur - 1.5); g.gain.linearRampToValueAtTime(0, t + dur);
-    o.start(t); lfo.start(t); o.stop(t + dur); lfo.stop(t + dur);
-    // Returns a stop() that fades the siren out right away.
-    return () => {
-      if (!ctx) return; const n = ctx.currentTime;
-      try { g.gain.cancelScheduledValues(n); g.gain.setTargetAtTime(0, n, .06); o.stop(n + .35); lfo.stop(n + .35); } catch (_) {}
-    };
-  }
   function thunder(strength) {
     if (!ready()) return;
     const t = ctx.currentTime + .25 + Math.random() * .8, s = ctx.createBufferSource(), lp = ctx.createBiquadFilter(), g = voice(0);
@@ -148,16 +128,6 @@
     const o = ctx.createOscillator(), og = voice(0); o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(90, t + .05);
     o.connect(og); og.gain.setValueAtTime(.05, t); og.gain.exponentialRampToValueAtTime(.0001, t + .06); o.start(t); o.stop(t + .07);
   }
-  function whoosh(pan, level) {
-    if (!ready()) return;
-    const t = ctx.currentTime, s = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = voice(0), p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
-    s.buffer = noise; bp.type = 'bandpass'; bp.Q.value = 1.2; bp.frequency.setValueAtTime(300, t); bp.frequency.exponentialRampToValueAtTime(1400, t + 1.1); bp.frequency.exponentialRampToValueAtTime(240, t + 2.4);
-    s.connect(bp);
-    if (p) { p.pan.setValueAtTime(pan || 0, t); p.pan.linearRampToValueAtTime(-(pan || 0), t + 2.4); bp.connect(p); p.connect(g); } else bp.connect(g);
-    const v = .12 * (level == null ? 1 : level);
-    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 1); g.gain.linearRampToValueAtTime(0, t + 2.4);
-    s.start(t, Math.random(), 2.5);
-  }
   // Finger on wet glass: a soft continuous squeak while wiping.
   function wipe(active) {
     if (!ready()) return;
@@ -168,6 +138,7 @@
     const t = ctx.currentTime; wipeVoice.g.gain.setTargetAtTime(active ? .05 : 0, t, .05);
     if (active) wipeVoice.bp.frequency.setTargetAtTime(2200 + Math.random() * 900, t, .08);
   }
+  function setRain(on) { raining = !!on; if (rainBus) rainBus.gain.setTargetAtTime(raining ? 1 : 0, ctx.currentTime, .4); }
   function setMuffle(amount) {
     if (!muffle) return;
     const f = 18000 * Math.pow(500 / 18000, Math.min(1, Math.max(0, amount)));
@@ -185,6 +156,6 @@
 
   window.PenthouseAudio = {
     unlock, setMuted, toggle: () => setMuted(!muted), isMuted: () => muted, onChange: fn => { listeners.add(fn); return () => listeners.delete(fn); },
-    setMuffle, setDuck, whaleCall, siren, thunder, keyClick, whoosh, wipe
+    setMuffle, setDuck, setRain, whaleCall, thunder, keyClick, wipe
   };
 }());

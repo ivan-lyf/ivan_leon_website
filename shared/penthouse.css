@@ -1,290 +1,113 @@
 /* Room UI is intentionally separate from the existing Macintosh desktop. */
 .room-ui { display: none; }
 html.penthouse { color-scheme: dark; }
-.penthouse body { background: #201c19; color: #eee9df; font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; }
+.penthouse body { background: #0a1014; color: #fff; font-family: 'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; }
 .penthouse #gl { touch-action: none; outline: none; }
 .penthouse .room-ui { display: block; }
-/* Layers: canvas 1, atmosphere 2, room UI 5, desktop 45, desktop close 46, dialogs 60. */
-.penthouse .room-shade { position: fixed; inset: 0; z-index: 2; pointer-events: none; background: linear-gradient(180deg, rgba(10,13,15,.45), transparent 22%, transparent 68%, rgba(10,13,15,.58)); }
-.penthouse #room-header { position: fixed; z-index: 5; top: 34px; right: 40px; display: flex; align-items: center; justify-content: flex-end; gap: 24px; transition: opacity .3s; }
-.penthouse .room-nav { display: flex; gap: 8px; }
-.penthouse button { -webkit-tap-highlight-color: transparent; }
-.penthouse .room-button { appearance: none; background: transparent; color: #e8e3da; border: 1px solid transparent; border-radius: 3px; padding: 11px 15px; font: inherit; font-size: 12px; cursor: pointer; white-space: nowrap; transition: background .2s, border-color .2s, color .2s; }
-.penthouse .room-button:hover { background: #15191c80; border-color: #eee5d333; color: #fffaf1; }
-.penthouse .room-button[aria-pressed="true"] { background: #181b1b75; border-color: #eee5d344; }
-/* The navigation reads as buttons at a glance: a translucent plate, a visible edge. */
-.penthouse .room-nav .room-button { background: #12171ab8; border-color: #eee5d32e; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.penthouse .room-nav .room-button:hover { background: #1b2125d9; border-color: #eee5d366; }
-.penthouse .room-nav .room-button[aria-pressed="true"] { background: #2a2620d9; border-color: #ffdcaa77; color: #ffe6c2; }
-.penthouse .room-button.room-primary { background: #e9c99a; border-color: #e9c99a; color: #191511; font-weight: 600; }
-.penthouse .room-button.room-primary:hover { background: #f6dcb4; border-color: #f6dcb4; color: #120f0c; }
-.penthouse .room-button kbd { display: inline-block; min-width: 1.5em; margin-left: 6px; padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; font: 600 10px/1.4 ui-monospace, Menlo, monospace; text-align: center; opacity: .55; }
-.penthouse .room-tools .room-button kbd { margin: 0 4px 0 0; }
-.penthouse :is(button, a):focus-visible { outline: 2px solid #ffe0ab; outline-offset: 4px; }
-.penthouse #room-footer { position: fixed; z-index: 5; right: 40px; bottom: 32px; display: flex; justify-content: flex-end; align-items: flex-end; gap: 24px; transition: opacity .3s; pointer-events: none; }
-.penthouse #room-footer > * { pointer-events: auto; }
-.penthouse .room-tools { display: flex; align-items: center; gap: 6px; }
-.penthouse .room-tools .room-button { font-size: 11px; padding: 10px 12px; background: #12171960; border-color: #eee5d329; }
-.penthouse .room-tools .room-button[aria-pressed="true"] { color: #ffdcaa; background: #45362670; border-color: #ffdcaa55; }
-.penthouse #room-tooltip { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; padding: 8px 12px; background: #171c1fe8; border: 1px solid #d7caba44; border-radius: 3px; color: #eee9df; font-size: 11px; opacity: 0; }
+.penthouse .room-ui[hidden] { display: none; }
+.penthouse .room-ui, .penthouse .room-ui *, .penthouse .room-dialog, .penthouse .room-dialog * { -webkit-font-smoothing: antialiased; font-smooth: auto; cursor: auto; }
+.penthouse .room-ui button, .penthouse button.room-ui, .penthouse .room-dialog button { cursor: pointer; }
+/* Layers: canvas 1, atmosphere 2, room UI 5, records 12, desktop 45, desktop close 46, dialogs 60. */
+.penthouse .room-shade, .penthouse #loading::after { content: ''; position: fixed; inset: auto 0 0; height: 46vh; z-index: 2; pointer-events: none; background: linear-gradient(transparent, #060a0dc7); }
+/* Pale daytime floors and towers need a deeper shade to keep white text readable. */
+.penthouse:is([data-time=morning],[data-time=noon]) .room-shade,
+.penthouse:is([data-time=morning],[data-time=noon]) #loading::after { background: linear-gradient(transparent 20%, #15110d8f 62%, #15110dc4); }
+
+/* Every action in the room is a word in a sentence: underlined, nothing else. */
+.penthouse :is(#room-line, #record-deck, .room-dialog) button, .penthouse #room-back {
+  appearance: none; background: none; border: 0; border-radius: 0; margin: 0; padding: 0; color: inherit; font: inherit; letter-spacing: inherit; text-align: left;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; -webkit-tap-highlight-color: transparent;
+}
+.penthouse :is(#room-line, #record-deck, .room-dialog) button:hover, .penthouse #room-back:hover { text-decoration-thickness: 3px; }
+.penthouse :is(button, a):focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+
+.penthouse #room-line { position: fixed; z-index: 5; left: 56px; right: 56px; bottom: 44px; display: flex; align-items: flex-end; justify-content: space-between; gap: 48px; pointer-events: none; transition: opacity .5s; }
+.penthouse #room-line button { pointer-events: auto; }
+.penthouse #room-line p { margin: 0; }
+.penthouse .line-say { max-width: 760px; font-size: 31px; line-height: 48px; letter-spacing: -.01em; text-wrap: pretty; }
+.penthouse .line-aside { flex: none; font-size: 17px; line-height: 48px; }
+.penthouse:is(.in-computer,.computer-transition) #room-line { opacity: 0; }
+.penthouse:is(.in-computer,.computer-transition) #room-line button { pointer-events: none; }
+
+.penthouse #room-tooltip { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; padding: 6px 11px; background: #fff; color: #101418; font-size: 15px; line-height: 20px; opacity: 0; }
 .penthouse #room-tooltip.visible { opacity: 1; }
-.penthouse #room-back { position: fixed; z-index: 46; top: 16px; left: 16px; background: #171a1ef2; border: 1px solid #eee5d350; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out; }
+.penthouse canvas.wipe-mode { cursor: crosshair !important; }
+
+/* Records */
+.penthouse #record-deck { position: fixed; z-index: 12; right: 56px; bottom: 124px; width: min(340px, calc(100vw - 40px)); padding: 22px 24px 14px; background: #101418; color: #fff; opacity: 0; transition: opacity .2s; }
+.penthouse #record-deck.visible { opacity: 1; }
+.penthouse #record-deck p { margin: 0; }
+.penthouse .deck-title { font-size: 21px; line-height: 28px; }
+.penthouse .deck-artist { font-size: 16px; color: #bcc3c6; }
+.penthouse .deck-embed { margin: 14px 0 6px; min-height: 80px; }
+.penthouse .deck-embed iframe { display: block; border: 0; }
+.penthouse .deck-actions { display: flex; flex-wrap: wrap; gap: 0 20px; font-size: 16px; }
+.penthouse .deck-actions button { min-height: 44px; }
+.penthouse:is(.in-computer,.computer-transition,.room-loading) #record-deck { opacity: 0; pointer-events: none; }
+
+/* Computer */
+.penthouse #room-back { position: fixed; z-index: 46; top: 10px; left: 24px; min-height: 44px; font-size: 18px; color: #fff; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 180ms ease-out; }
 .penthouse:is(.in-computer,.computer-transition) #room-back { opacity: 1; visibility: visible; pointer-events: auto; }
-.penthouse:is(.in-computer,.computer-transition) :is(#room-header,#room-footer) { opacity: 0; pointer-events: none; }
-.penthouse:is(.in-computer,.computer-transition) #room-footer * { pointer-events: none; }
-.penthouse #screen-host { pointer-events: none; transform-origin: top left; }
+.penthouse #screen-host { pointer-events: none; transform-origin: top left; color: var(--ink); font-family: 'Chicago', 'Geneva', system-ui, sans-serif; }
 .penthouse:is(.in-computer,.computer-transition) #screen-host { z-index: 45; }
 .penthouse.computer-transition #screen-host { will-change: transform, opacity; }
 .penthouse #screen-host.is-open { pointer-events: auto; }
+.penthouse #screen-host .screen { width: 640px; height: 469px; transform: none !important; filter: none !important; }
+.penthouse #screen-host .crt-scanlines { opacity: .12; }
 .penthouse #computer-backdrop { position: fixed; inset: 0; z-index: 40; background: #080c0e; opacity: 0; pointer-events: none; }
 .penthouse:is(.in-computer,.computer-transition) #computer-backdrop { pointer-events: auto; }
-.penthouse .room-dialog { background: #1b2023; color: #eee9df; border: 1px solid #626765; border-radius: 5px; padding: 28px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 18px 80px #0007; }
-.penthouse .room-dialog::backdrop { background: #080b0d88; backdrop-filter: blur(8px); }
-.penthouse .room-dialog h2 { margin: 0 0 8px; font-size: 24px; font-weight: 400; letter-spacing: -.6px; }
-.penthouse .room-dialog p { font-size: 13px; line-height: 1.6; color: #c4c7c5; }
-.penthouse .room-dialog dl { margin: 24px 0; display: grid; grid-template-columns: 1fr auto; gap: 16px; font-size: 13px; }
-.penthouse .room-dialog dd { margin: 0; color: #e4c7a3; }
-.penthouse .room-dialog .room-button { border-color: #eee5d344; width: 100%; }
+
+/* Keyboard list (?) */
+.penthouse .room-dialog { width: min(440px, calc(100vw - 32px)); padding: 30px 32px 20px; border: 0; background: #101418; color: #fff; }
+.penthouse .room-dialog::backdrop { background: #080b0da6; }
+.penthouse .room-dialog h2 { margin: 0 0 16px; font-size: 26px; line-height: 32px; font-weight: 400; }
+.penthouse .room-dialog dl { margin: 0 0 14px; display: grid; grid-template-columns: 1fr auto; gap: 7px 24px; font-size: 16px; line-height: 24px; }
+.penthouse .room-dialog dd { margin: 0; color: #bcc3c6; text-align: right; }
+.penthouse .room-dialog button { min-height: 44px; font-size: 17px; }
+
+.penthouse #perf-panel { position: fixed; z-index: 80; left: 50%; top: 16px; transform: translateX(-50%); margin: 0; padding: 8px 10px; background: #000c; color: #9fe8b8; font: 11px/1.5 ui-monospace, Menlo, monospace; pointer-events: none; white-space: pre; }
 .penthouse #loading { background: #14191c; }
-.penthouse #loading .term { font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; font-size: 15px; color: #e2d5c0; line-height: 1.8; text-shadow: none; }
+.penthouse #loading .term { height: auto; min-height: 0; max-height: none; overflow: visible; padding: 0; background: transparent; font-family: inherit; font-size: 15px; color: #e2d5c0; line-height: 1.8; text-shadow: none; -webkit-font-smoothing: antialiased; }
 .penthouse #loading .dim { color: #979f9f; }
 .penthouse .error-actions a { color: #ffe1b3; }
-@media (max-width: 700px) {
-  .penthouse #room-header { top: 20px; left: 20px; right: 20px; align-items: flex-start; }
-  .penthouse .room-nav { gap: 0; }
-  .penthouse .room-nav .room-button { font-size: 11px; padding: 10px; }
-  .penthouse #room-footer { left: 20px; right: 20px; bottom: 22px; align-items: flex-end; }
-  .penthouse .room-tools { gap: 4px; }
-  .penthouse .room-tools .room-button { padding: 10px 11px; min-height: 42px; }
+
+@media (max-width: 900px) {
+  .penthouse #room-line { left: 20px; right: 20px; bottom: 20px; flex-direction: column; align-items: flex-start; gap: 6px; }
+  .penthouse .line-say { font-size: 24px; line-height: 44px; }
+  .penthouse .line-aside { font-size: 16px; line-height: 44px; }
+  .penthouse #record-deck { right: 20px; bottom: 236px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .penthouse *, .penthouse *::before, .penthouse *::after { transition-duration: .01ms !important; animation: none !important; }
 }
 
-.penthouse .room-ui, .penthouse .room-ui *, .penthouse .room-dialog, .penthouse .room-dialog * { -webkit-font-smoothing: antialiased; font-smooth: auto; cursor: auto; }
-.penthouse .room-ui button { cursor: pointer; }
-.penthouse #screen-host { font-family: 'Chicago', 'Geneva', system-ui, sans-serif; }
-.penthouse .room-ui.room-shade { background: linear-gradient(180deg, rgba(10,13,15,.7), rgba(10,13,15,.2) 14%, transparent 28%, transparent 68%, rgba(10,13,15,.48)), radial-gradient(ellipse at 50% 45%, transparent 45%, #0b101326); }
-
-.penthouse #loading .term { height: auto; min-height: 0; max-height: none; overflow: visible; padding: 0; background: transparent; -webkit-font-smoothing: antialiased; }
-.penthouse #screen-host .screen { width: 640px; height: 469px; }
-.penthouse #screen-host { color: var(--ink); }
-.penthouse #screen-host .screen { transform: none !important; filter: none !important; }
-.penthouse #screen-host .crt-scanlines { opacity: .12; }
-@media (max-width: 700px) {
-  .penthouse .room-nav { flex-wrap: wrap; justify-content: flex-end; }
-  .penthouse .room-nav .room-button { min-height: 42px; font-size: 10.5px; padding: 10px 8px; }
+/* Loading: the room out of focus (penthouse-arrival.js). A tiny still for the time
+   of day shows at once; the live room starts just as blurred and sharpens. */
+.arrival { display: none; }
+.penthouse #loading { z-index: 70; background: #0a1014; overflow: hidden; transition: opacity 450ms ease-out; }
+.penthouse #loading::before { content: ''; position: absolute; inset: 0; background: center / cover; filter: blur(26px); transform: scale(1.12); }
+.penthouse #gl { transition: filter 1.1s ease-out, transform 1.1s ease-out; }
+.penthouse.room-loading #gl { filter: blur(26px); transform: scale(1.12); }
+.penthouse[data-time=morning] #loading::before { background-image: url(data:image/webp;base64,UklGRgYCAABXRUJQVlA4IPoBAABwCwCdASpAACQAPp08mEiloyIhNVIMALATiWUAvNgnR/xnxaYmNoLub10Pxf4RU/z6ifQyrXVR4d0gc6rzlP1UukU/Ap05Tm9mu5arstBg9z9/8aL6EaHcPqJZAJPwUwuuaJKAAP48B0yyUvsZp7D0dlD5Lw8B1lakWSaKJjZd8cYJyBeHbkRPSpX8wLptz/aAxdHBMc23Mk9iHodW4iTx6gMdKF6S7RAqdnyaqJryIB861zUjUBKAJ/WTBGFivt+iKbRfzeRQ7F7wxo6hBZVo0LiCrFGDiwyOEQ4nnptKCE7JuO7BLNeKHOq/xmfkcTop58hPJgZK7P7nvLEerATgBzbEpSCM6T1ZyJR7OduAQ9Rap8MyVEXgqfohfhP4PM4dy1ZLp/BMbcR4z4APCzgrlOSqReEB9yKyDQaDaNuoUdvzBZmux/TQxFVjw7OITYCd81bnBRn4I+Q2f/AoyUOueYVs+iK089mJfJFSSuMXAtWQacnFhlovEFFwhYaWwlzmapmCeL6C8Jbhc5vy2IZdKjg/LJiDxxi5nEqIeF71jiK92wPCVLJX/F2LOX0abd4nxZcLAW1Q/IAz/Sqea8A8Wivc3XN4TBUMKskw0BfIVSIcNpn2ViZh1jRvOSLDVKIpU4TnbTqegnlK165MTZBOq1aRX8EXfcAAAA==); }
+.penthouse[data-time=noon] #loading::before { background-image: url(data:image/webp;base64,UklGRuwBAABXRUJQVlA4IOABAADwCgCdASpAACQAPp1AnEmlo6KhLVM7aLATiWcAtdBk57CnmaaNZXu47Jk40bt+j1IChIEh8d3Frq1NG8JMENdFvwTTJH9eQMl4qsHv5i2hflHupwBvD1A7LJ0gbUIVA0AA/PFPs+ku58rmVjumz9UulbWOl1kAASM7LmPs4032NejAVJYlaSrGlGbJFMy3bqUU+pJCVb3vcg1vWV5kjvbocvj5glbBbV0zKyD1WFhvLGPTXpeyHHImfgHFB8ckS8ZBBTaA+a0L6C2S++9BN/tygqz6bVPl1FilZ6mUJzmxGl0cm37Vl0vFPp+lGlMW8Oh1vltdZ3UlxHzxTCw47TaUJexAKk2leR2jOR9G0tCPVo4rZw548aTBIEocbDzJi3F4ceWapErnG3hkMergAglq1v1U0UjGz+u/kRlethFxbOsDi/Aeh2WVI62ItW12ndIVMkykPMWC9aDh1KTLBdTomj6ei5335xUHibB4onudp0eFLR9WDRuALZ5dMWq9PUgE29FkZ5d5qdRsXBUX/WNfeSqrrfyyTOtlA2CYviivXN3SoWQRdykjSYOkByWPWquy+aSFRUT/p0KwxmxNaA0WeZWmHjHA3UOHpMikr3NDJGys1W4xbgRNuLqRqWxwAAA=); }
+.penthouse[data-time=night] #loading::before { background-image: url(data:image/webp;base64,UklGRi4BAABXRUJQVlA4ICIBAAAQCQCdASpAACQAPpVAl0glpCIhNVgIALASiWcAyY2/A1EXmxz2nyZV05v3SeTSZOXkPWwcVmTJZLr0XLlqabfc1ZtNAu4PwOq6kaqt+Z2nMVwA/vxP3dEwDsJdWlIpQ7VMoRzA1U5DC4yXwa+uWsrAe8mSlZyCXUg3vF+jzM9rwimMzaRIrALlZ1wsXuwrzOlnYc7R+SGLeTV/q6GLxwT6kJm1XMgYkU4spliv7b4UxTes9PdGZv44aYb9EGHZyng4ukfCxIq/tAp4j6LZKZDq1U68iRbmSeDf8rP0f32pw89ByetQVPdzAzIiQbTyC4EOlRAHGf06Y5DSB0bZnEm1C/pBKaMFREPqAE0JWRL/x398jDxH7Pv+eeWT3hkEr0UAAA==); }
+@media (max-aspect-ratio: 1/1) {
+.penthouse[data-time=morning] #loading::before { background-image: url(data:image/webp;base64,UklGRiwCAABXRUJQVlA4ICACAADwCwCdASokAE4APp08mUkloyIhMRQNsLATiWUAvC2NhnWXbC1IFKKd0+lC1ljMgpGYRQbE8vh9GrbeMUUNjBf4Go6R9j7qygxcYoW5CXQkA/M+/gHvW1Cp9Y2prKk1NQedIcpUB30gAAD+FZU4/EGUrvWdjXbNQa7f3wXUyyaN7a6fCdA6vyBGhXN4OVtRRP+HJbO9bpmo5ZJHvcLOAxKGrSb+byQDtivDl3yoYD9k1UBc7DnjyKR1VnQBJfELDhliGBwZ+hMBNhLliMypEyZxcku7GIvqpSROQ6ecEATzLTLty9Z38NRoOzFfvlU8615XJXpvpXeUigGCoCjKqkWmcqtb8bfrYkPSm2YgSGr0byc0bC5WmxwuP9z/cjDZbuPNyMxoOeB8yNOjlwO5bGWnhuXqPwKSRxIMcenjk7qU8gLt72n11PU5KuGGOzgUiqp1DpJF192NOUPcLlyv66bey8uRyBmhKJn1El+mJHfS7buxQQTPDnMZya+9DFvKWUpPxAzF9bDVQUkbWg+qJvf81V7ORRjXCA10t3/1+zBAVIqwts9Kxl0QmWF6fnD/yK8YyjJAy+vyRuiIFvFJu1OLGpxk1g8svglrLvn+1enKv9e+DFsTF6G1iLrqFCCp/R2tuFCjEs1aJmDc5iLR8R39NLgWzyR7z4x9VP8118qZ5DrihbvsB6BTPffQWf3oNXinPp+KPk8y9buwyZEmAAAA); }
+.penthouse[data-time=noon] #loading::before { background-image: url(data:image/webp;base64,UklGRgACAABXRUJQVlA4IPQBAACQCwCdASokAE4APp1Cmkmlo6IhKrZsyLATiWcAy22/Q4lh0Z3x5mlD6dVnSaQyzwQ+sFcetZBYJPbxCfKG0pNBpX4UStHpFlDqzEvTgnpd+SjFXatUJHsYQp4kh1My8WyCOARMAAD+UdA1243UVlscK76S5+T3uX1/t+KhBbzg1/KyquDovH4RYq1ceonezabKjCXnH3SfbunUBQGYLOhI4q34ZJXjd/OIhfkW3mE0F/vaADDyP2pd/X15ADrjh3AuT8pn+B09w/4Zaa4Iyfy8xFtgdajkItw/f43cQfOb3tpWYuabwLsO9u6MZ3HK3onxgwHM21y7XsRpNg4YBR+e2LzjUVaw3BvKEVoc870N3h3V5qPoPzLu8N4K4PuFUyPg5YiVaj+321MuZ30gOtdM6Qqbie4/JqFrsfE3Z9VFqcNVHNgkcpTXKJ3hNtYYcWq4ScJffI+O0xCpwtz/wDZBzpT8LOa4uWo7OBKhYTMu19mOu6x3TIMAzFKbH8/ly5e52Xveo8YaqiEBAOPIWOClI6efbuhJ21fn95dMPH/QqYs5TLYItmM9+d3tlxD3q/8Ouf6BSDrLGXd1gs6AXndgDwpXiijVoaM00rP8GpW1MaJ/+y1NbnrAZZ/Jdio/XOuL1DZYyy6c+nHwGzgcQEa/CjAAAA==); }
+.penthouse[data-time=night] #loading::before { background-image: url(data:image/webp;base64,UklGRloBAABXRUJQVlA4IE4BAADQCgCdASokAE4APok4lEglI6IhN3osAKARCWUAvoQfSAW+to7NBpt74rWpZIp6lsx59y0s9A4vgWxYfd/Ovb/bjDjjqrF2JQrnI9tcx5bARxehMlZ6syVxrKcWUJbFAAD++ua7OXg5881yRz+/B3xjP8Xq3eCR1NYDGkM69FlwxSwQlcFxLx41Z8qYqmn6Tm9V/L/xatty71L+ze5iz3GwRKeSRq5cP2QHO46BI3OF2K/Zv0ljIjK8FntYK5nWHQ9ih/1+OaxLZxLpi4i+a+ZKH1Hhps/9beAnCGcLXKz61b6sfjWjv8uMXFZXR4xZnZEuJjj328zVV3N6we5k3Vly2XlfROHOWgGGumfKGGZREVscblezSWJOCvikhoHcdjWdJDE9FUsjMVs3gXLDJvwSd5hsPAnY3DBLsbkZZ2IZyPT9Bm9MGFkbrkJqAgAA); }
 }
-
-/* Arrival: an elevator ride to the penthouse. Floor and seam light follow real
-   progress (--lift, 0..1, set by penthouse-arrival.js); the doors part over the
-   live room once its first frame has rendered. */
-.arrival, .lift-door, .lift-shaft { display: none; }
-.penthouse #loading { z-index: 70; background: transparent; overflow: hidden; --lift: 0; }
-.penthouse #loading.arrival-leaving { pointer-events: none; }
-.penthouse.room-loading :is(#room-header,#room-footer) { visibility: hidden; }
-.penthouse .lift-door {
-  display: block; position: absolute; top: 0; bottom: 0; width: 50.5%;
-  background:
-    repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 7px),
-    linear-gradient(180deg, #0f1518 0%, #0a0f11 55%, #070a0c 100%);
-  transition: transform 760ms cubic-bezier(.65,0,.25,1) 220ms;
-}
-.penthouse .lift-door-l { left: 0; box-shadow: inset -1px 0 0 #e9c99a26; }
-.penthouse .lift-door-r { right: 0; box-shadow: inset 1px 0 0 #e9c99a26; }
-/* Warm spill from the seam: brighter the closer the car gets to the top. */
-.penthouse .lift-door-l { background-image: radial-gradient(38% 70% at 100% 50%, rgb(233 201 154 / calc(var(--lift) * 7%)), transparent 70%), repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 7px), linear-gradient(180deg, #0f1518 0%, #0a0f11 55%, #070a0c 100%); }
-.penthouse .lift-door-r { background-image: radial-gradient(38% 70% at 0% 50%, rgb(233 201 154 / calc(var(--lift) * 7%)), transparent 70%), repeating-linear-gradient(90deg, #ffffff05 0 1px, transparent 1px 7px), linear-gradient(180deg, #0f1518 0%, #0a0f11 55%, #070a0c 100%); }
-/* Brushed steel kick plates and a quiet engraved border on each leaf. */
-.penthouse .lift-door::before { content: ''; position: absolute; inset: 6vh 4vw; border: 1px solid #eee5d30d; border-radius: 2px; }
-.penthouse .lift-door::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 9vh; background: linear-gradient(180deg, #1a2225, #0c1113); border-top: 1px solid #eee5d314; }
-/* Light from passing floors leaks through the seam as the car climbs. */
-.penthouse .lift-shaft {
-  display: block; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
-  background: repeating-linear-gradient(180deg, transparent 0 70px, #ffd9a2 70px 74px, transparent 74px 150px, #7fe0d4aa 150px 152px, transparent 152px 260px);
-  background-size: 2px 260px; opacity: calc(.25 + var(--lift) * .55);
-  box-shadow: 0 0 calc(6px + var(--lift) * 22px) calc(1px + var(--lift) * 3px) #e9c99a55;
-  animation: lift-pass 1.1s linear infinite; transition: opacity 300ms, box-shadow 300ms;
-}
-@keyframes lift-pass { to { background-position: 0 260px; } }
-.penthouse .arrival {
-  display: block; position: relative; z-index: 1; width: min(260px, calc(100vw - 64px)); margin: auto;
-  padding: 26px 24px 14px; background: #070b0dd9; border: 1px solid #eee5d31a; border-radius: 3px;
-  box-shadow: 0 24px 80px #000a; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
-  font-family: -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
-  -webkit-font-smoothing: antialiased; color: #d2d7d5; font-size: 13px; line-height: 1.6;
-  transition: opacity 200ms ease-out, transform 200ms ease-out;
-}
-.penthouse .lift-owner { margin: 0 0 16px; font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #94a3a5; text-align: center; }
-/* Late-80s vacuum-fluorescent floor display: cyan segments over unlit ghosts. */
-.penthouse .lift-indicator {
-  display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 auto 22px; padding: 12px 18px;
-  width: max-content; background: #020504; border: 1px solid #1d2a2a; border-radius: 2px; box-shadow: inset 0 0 18px #000;
-}
-.penthouse .lift-arrow { color: #7fe6d2; font-size: 13px; text-shadow: 0 0 6px #4fd8c0; animation: lift-arrow 1.2s steps(1) infinite; }
-@keyframes lift-arrow { 50% { opacity: .18; } }
-.penthouse .lift-floor { position: relative; font: 44px/1 'Monaco', ui-monospace, Menlo, monospace; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
-.penthouse .lift-ghost { position: absolute; inset: 0; color: #7fe6d212; }
-.penthouse #lift-floor-value { position: relative; color: #8ff0dc; text-shadow: 0 0 4px #5fe6cc, 0 0 16px #2fbfa6aa; }
-.penthouse .arrival-readout { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; margin-bottom: 10px; }
-.penthouse #arrival-status { margin: 0; font: inherit; font-size: 12px; }
-.penthouse .arrival-percent { flex: 0 0 auto; color: #94a3a5; font-size: 12px; font-variant-numeric: tabular-nums; }
-.penthouse .arrival-progress { height: 2px; overflow: hidden; background: #283235; }
-.penthouse #arrival-fill { display: block; width: 100%; height: 100%; background: linear-gradient(90deg, #c8cfce, #e9c99a); transform: scaleX(0); transform-origin: left; transition: transform 160ms ease-out; }
-.penthouse .arrival-fallback { display: inline-flex; align-items: center; min-height: 44px; margin-top: 4px; color: #94a3a5; font-size: 12px; text-decoration: none; }
-.penthouse .arrival-fallback:hover { color: #d2d7d5; text-decoration: underline; text-underline-offset: 3px; }
-.penthouse .arrival-fallback:focus-visible { outline: 1px solid #c8cfce; outline-offset: 4px; }
-/* Arrived: the display settles warm, the panel steps back, the doors part. */
-.penthouse .arrival[data-state="ready"] .lift-arrow { animation: none; opacity: 0; }
-.penthouse .arrival[data-state="ready"] #lift-floor-value { color: #ffe1b3; text-shadow: 0 0 5px #ffcf8a, 0 0 20px #e9a75caa; }
-.penthouse #loading.arrival-leaving .arrival { opacity: 0; transform: scale(.97); transition-delay: 120ms; }
-.penthouse #loading.arrival-leaving .lift-shaft { opacity: 0; transition: opacity 200ms; }
-.penthouse #loading.arrival-leaving .lift-door-l { transform: translateX(-101%); }
-.penthouse #loading.arrival-leaving .lift-door-r { transform: translateX(101%); }
-.penthouse .arrival[data-state="error"] :is(.arrival-percent,.arrival-progress,.lift-indicator) { display: none; }
+.penthouse #loading.arrival-leaving { opacity: 0; pointer-events: none; }
+.penthouse.room-loading #room-line { visibility: hidden; opacity: 0; }
+.penthouse .arrival { display: block; position: absolute; z-index: 3; left: 56px; right: 56px; bottom: 44px; font-size: 17px; line-height: 28px; -webkit-font-smoothing: antialiased; }
+.penthouse .arrival p { margin: 0; }
+.penthouse #arrival-progress, .penthouse .arrival:not([data-state="error"]) #arrival-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.penthouse .arrival-late { visibility: hidden; animation: arrival-late 1ms linear 8s forwards; }
+.penthouse .arrival-late a { display: inline-block; padding: 8px 0; color: #fff; text-underline-offset: .22em; }
+.penthouse .arrival[data-state="error"] .arrival-late { visibility: visible; }
+.penthouse .arrival[data-state="error"] .arrival-late span, .penthouse .arrival[data-state="ready"] { display: none; }
+@keyframes arrival-late { to { visibility: visible; } }
+@media (max-width: 900px) { .penthouse .arrival { left: 20px; right: 20px; bottom: 20px; } }
 @media (prefers-reduced-motion: reduce) {
-  .penthouse .lift-door, .penthouse .arrival, .penthouse #arrival-fill { transition: none; }
-  .penthouse .lift-shaft, .penthouse .lift-arrow { animation: none; }
-}
-
-/* First-visit guidance. */
-.penthouse #room-coach { position: fixed; z-index: 30; left: 50%; top: 50%; width: min(340px, calc(100vw - 32px)); padding: 24px 24px 20px; transform: translate(-50%, -46%); opacity: 0; transition: opacity .3s ease-out, transform .3s ease-out; background: #151a1df0; border: 1px solid #eee5d340; border-radius: 6px; box-shadow: 0 18px 70px #0009; color: #eee9df; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.penthouse #room-coach.visible { opacity: 1; transform: translate(-50%, -50%); }
-.penthouse #room-coach[hidden] { display: none; }
-.penthouse #room-coach h2 { margin: 0 0 12px; font-size: 20px; font-weight: 500; letter-spacing: -.3px; }
-.penthouse #room-coach ul { margin: 0 0 20px; padding: 0; list-style: none; display: grid; gap: 9px; font-size: 13px; color: #c9ccc9; }
-.penthouse #room-coach li::before { content: '·'; margin-right: 8px; color: #e9c99a; }
-.penthouse #room-coach b { color: #f3e2c8; font-weight: 600; }
-.penthouse .coach-actions { display: flex; gap: 8px; }
-.penthouse .coach-actions .room-button { flex: 1; border-color: #eee5d340; }
-/* A hand-sized dot sweeping side to side: "drag". */
-.penthouse .coach-drag { position: relative; height: 26px; margin-bottom: 14px; border-bottom: 1px dashed #eee5d330; }
-.penthouse .coach-drag span { position: absolute; left: 40%; top: 4px; width: 16px; height: 16px; border-radius: 50%; background: #e9c99a; box-shadow: 0 0 0 5px #e9c99a33; animation: coach-drag 2.2s ease-in-out infinite; }
-@keyframes coach-drag { 0%, 100% { transform: translateX(-60px); } 50% { transform: translateX(60px); } }
-.penthouse #room-hint { position: fixed; z-index: 5; left: 40px; bottom: 32px; margin: 0; display: flex; gap: 14px; padding: 9px 14px; border-radius: 999px; background: #12171ab0; border: 1px solid #eee5d326; color: #c9ccc9; font-size: 11.5px; pointer-events: none; opacity: 0; transition: opacity .5s; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
-.penthouse #room-hint.visible { opacity: 1; }
-.penthouse #room-hint b { color: #f3e2c8; font-weight: 600; }
-.penthouse #computer-hint { position: fixed; z-index: 4; left: 0; top: 0; padding: 7px 12px; border-radius: 999px; border: 1px solid #e9c99a; background: #191511d9; color: #f6dcb4; font: 600 11.5px -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif; cursor: pointer; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .25s; }
-.penthouse #computer-hint.visible { opacity: 1; pointer-events: auto; animation: hint-pulse 2.4s ease-in-out infinite; }
-.penthouse #computer-hint::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 1px; height: 7px; background: #e9c99a; }
-@keyframes hint-pulse { 0%, 100% { box-shadow: 0 0 0 0 #e9c99a55; } 50% { box-shadow: 0 0 0 7px #e9c99a00; } }
-.penthouse:is(.in-computer,.computer-transition,.room-loading) :is(#room-hint,#computer-hint,#room-coach) { opacity: 0 !important; pointer-events: none !important; }
-.penthouse #perf-panel { position: fixed; z-index: 80; left: 50%; bottom: 84px; transform: translateX(-50%); margin: 0; padding: 8px 10px; background: #000c; color: #9fe8b8; font: 11px/1.5 ui-monospace, Menlo, monospace; pointer-events: none; white-space: pre; }
-@media (max-width: 700px), (pointer: coarse) {
-  .penthouse #room-hint { display: none; }
-  .penthouse .room-button kbd { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .penthouse .coach-drag span, .penthouse #computer-hint.visible { animation: none; }
-}
-
-/* ==========================================================================
-   Keycap HUD: every room control is a keycap with its shortcut legend, lit
-   in the elevator's VFD cyan when active and warm amber for the main action.
-   ========================================================================== */
-.penthouse { --vfd: #8ff0dc; --vfd-dim: #8ff0dc59; --amber: #f2c27e; --cap: #15191c; --cap-edge: #2a3034; --hud-ink: #e8e3da; }
-.penthouse #room-header { left: 40px; right: 40px; justify-content: space-between; pointer-events: none; }
-.penthouse #room-header > * { pointer-events: auto; }
-.penthouse .kc-row { display: flex; gap: 6px; align-items: stretch; }
-.penthouse .kc {
-  appearance: none; position: relative; display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: space-between;
-  min-width: 58px; min-height: 52px; padding: 6px 9px 7px; gap: 6px; color: var(--hud-ink); font: inherit; text-align: left; cursor: pointer;
-  background: linear-gradient(#1d2226, #121619); border: 1px solid var(--cap-edge); border-radius: 7px;
-  box-shadow: inset 0 1px 0 #ffffff14, inset 0 -3px 0 #00000066, 0 2px 0 #050708, 0 8px 18px #0000004d;
-  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
-  transition: transform .08s ease, box-shadow .08s ease, border-color .15s ease, color .15s ease, background .15s ease;
-}
-.penthouse .kc .kc-key { font: 600 12px/1 Monaco, ui-monospace, Menlo, monospace; color: #b9c2c2; letter-spacing: .02em; }
-.penthouse .kc .kc-label { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #aab0ad; white-space: nowrap; }
-.penthouse .kc:hover { border-color: #8ff0dc55; }
-.penthouse .kc:hover .kc-label { color: var(--hud-ink); }
-.penthouse .kc:focus-visible { outline: 2px solid var(--vfd); outline-offset: 2px; }
-.penthouse .kc:active, .penthouse .kc.kc-down { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff10, inset 0 -1px 0 #00000066, 0 0 0 #050708, 0 4px 10px #0000004d; }
-.penthouse .kc[aria-pressed="true"] { border-color: #8ff0dc66; box-shadow: inset 0 1px 0 #ffffff14, inset 0 -3px 0 #00000066, 0 2px 0 #050708, 0 0 16px #8ff0dc26; }
-.penthouse .kc[aria-pressed="true"] .kc-key { color: var(--vfd); text-shadow: 0 0 8px #8ff0dc99; }
-.penthouse .kc[aria-pressed="true"] .kc-label { color: #d9fbf3; }
-.penthouse .kc[aria-pressed="true"]::after { content: ''; position: absolute; top: 7px; right: 8px; width: 4px; height: 4px; border-radius: 50%; background: var(--vfd); box-shadow: 0 0 6px var(--vfd); }
-.penthouse .kc.kc-wide { min-width: 104px; }
-.penthouse .kc.kc-primary { background: linear-gradient(#3a2e20, #241c14); border-color: #f2c27e77; }
-.penthouse .kc.kc-primary .kc-key { color: var(--amber); text-shadow: 0 0 8px #f2c27e88; }
-.penthouse .kc.kc-primary .kc-label { color: #ffe6c2; }
-.penthouse .kc[hidden] { display: none; }
-.penthouse .room-dock { display: flex; align-items: flex-end; gap: 14px; }
-.penthouse .dock-rule { width: 1px; align-self: stretch; margin: 6px 0; background: linear-gradient(transparent, #8ff0dc40, transparent); }
-.penthouse .vfd-text, .penthouse .vfd { font: 500 12px/1.2 Monaco, ui-monospace, Menlo, monospace; color: var(--vfd); letter-spacing: .12em; text-transform: uppercase; text-shadow: 0 0 10px #8ff0dc80; }
-.penthouse .room-status { margin: 0; padding: 8px 12px; border: 1px solid #8ff0dc2e; border-radius: 4px; background: #070c0dcc; max-width: min(46vw, 520px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.penthouse #room-hint { background: #070c0dcc; border: 1px solid #8ff0dc26; }
-.penthouse #room-hint kbd, .penthouse #room-coach kbd, .penthouse .room-dialog kbd {
-  display: inline-block; min-width: 1.6em; padding: 2px 6px; margin-right: 4px; text-align: center; border-radius: 4px;
-  font: 600 11px/1.3 Monaco, ui-monospace, Menlo, monospace; color: #d8e4e1; background: linear-gradient(#22282c, #15191c);
-  border: 1px solid #343b40; box-shadow: inset 0 -2px 0 #0008, 0 1px 0 #000;
-}
-.penthouse #room-coach { background: #0b1012f0; border: 1px solid #8ff0dc33; box-shadow: 0 0 40px #8ff0dc14, 0 20px 50px #000a; }
-.penthouse #room-coach li::before { color: var(--vfd); content: '›'; }
-.penthouse .coach-actions { display: flex; gap: 8px; }
-.penthouse .coach-actions .kc { flex: 1; }
-.penthouse #computer-hint { display: inline-flex; align-items: center; gap: 8px; }
-.penthouse #computer-hint .kc-key { font: 600 11px/1 Monaco, monospace; padding: 3px 6px; border: 1px solid #f2c27e88; border-radius: 4px; color: var(--amber); }
-.penthouse #room-tooltip { border-color: #8ff0dc44; background: #070c0de8; color: #d9fbf3; font-family: Monaco, ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
-.penthouse #room-back { flex-direction: row; align-items: center; gap: 10px; min-height: 40px; }
-
-/* Keymap dialog */
-.penthouse .room-dialog { width: min(560px, calc(100vw - 32px)); background: #0b1012f5; border-color: #8ff0dc40; box-shadow: 0 0 60px #8ff0dc14, 0 30px 80px #000c; }
-.penthouse .help-keymap { list-style: none; margin: 18px 0 22px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 9px 22px; font-size: 12.5px; color: #c9cfcc; }
-.penthouse .help-keymap li { display: flex; align-items: center; gap: 10px; }
-.penthouse .help-keys { display: inline-flex; gap: 3px; min-width: 92px; justify-content: flex-end; }
-.penthouse .help-keys kbd { margin: 0; }
-.penthouse .room-dialog .kc { width: 100%; flex-direction: row; align-items: center; gap: 12px; min-height: 44px; }
-
-/* HUD panel: record deck */
-.penthouse .hud-panel {
-  position: fixed; z-index: 12; right: 40px; top: 50%; width: min(360px, calc(100vw - 32px)); padding: 18px 18px 16px;
-  color: var(--hud-ink); background: linear-gradient(#0b1113f2, #080c0ef2); border: 1px solid #8ff0dc40; border-radius: 6px;
-  box-shadow: 0 0 0 1px #00000080, 0 0 40px #8ff0dc14, 0 24px 60px #000b;
-  opacity: 0; transform: translate(12px, -50%); transition: opacity .2s ease, transform .2s ease;
-}
-.penthouse .hud-panel.visible { opacity: 1; transform: translate(0, -50%); }
-.penthouse .hud-panel[hidden] { display: none; }
-.penthouse .hud-panel::before { content: ''; position: absolute; left: 12px; right: 12px; top: -1px; height: 1px; background: linear-gradient(90deg, transparent, var(--vfd), transparent); opacity: .7; }
-.penthouse .hud-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
-.penthouse .hud-head small { opacity: .55; }
-.penthouse .hud-kicker { font: 10px/1 Monaco, ui-monospace, monospace; letter-spacing: .14em; text-transform: uppercase; color: #7f8a88; }
-.penthouse .hud-panel h2 { margin: 0 0 4px; font-size: 22px; font-weight: 500; letter-spacing: -.3px; }
-.penthouse .hud-meta { margin: 0 0 10px; font-size: 12px; color: #9fb3ae; }
-.penthouse .hud-body { margin: 0 0 12px; font-size: 13px; line-height: 1.55; color: #c9cfcc; }
-.penthouse .hud-tags { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
-.penthouse .hud-tags li { font: 10.5px/1 Monaco, ui-monospace, monospace; padding: 4px 6px; border: 1px solid #8ff0dc33; border-radius: 3px; color: #b7ddd5; }
-.penthouse .hud-links { display: flex; flex-wrap: wrap; gap: 12px; margin: 0 0 14px; font-size: 12px; }
-.penthouse .hud-links a { color: var(--amber); text-decoration: none; border-bottom: 1px solid #f2c27e55; }
-.penthouse .hud-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-.penthouse .hud-actions .kc { min-width: 0; flex: 1; min-height: 46px; }
-.penthouse .hud-actions .kc-enter { flex: 1.4; background: linear-gradient(#3a2e20, #241c14); border-color: #f2c27e77; }
-.penthouse .hud-actions .kc-enter .kc-key { color: var(--amber); }
-.penthouse .hud-fine { margin: 10px 0 0; font-size: 10.5px; color: #6f7b79; }
-.penthouse .deck-title { margin: 0 0 4px; font-size: 15px; letter-spacing: .06em; }
-.penthouse .deck-embed { margin: 6px 0 12px; min-height: 80px; border-radius: 8px; overflow: hidden; background: #050808; }
-.penthouse .deck-embed iframe { display: block; border: 0; }
-.penthouse:is(.in-computer,.computer-transition,.room-loading) .hud-panel { opacity: 0 !important; pointer-events: none; }
-.penthouse canvas.wipe-mode { cursor: crosshair !important; }
-
-@media (max-width: 700px) {
-  .penthouse #room-header { flex-direction: column; align-items: stretch; gap: 10px; }
-  .penthouse .room-status { max-width: none; font-size: 10.5px; }
-  .penthouse .kc { min-width: 0; flex: 1; min-height: 46px; padding: 5px 7px; }
-  .penthouse .kc .kc-label { font-size: 9.5px; letter-spacing: .03em; }
-  .penthouse .room-nav { flex-wrap: nowrap; }
-  .penthouse .room-dock { flex-direction: column; align-items: stretch; gap: 6px; width: 100%; }
-  .penthouse .dock-rule { display: none; }
-  .penthouse .hud-panel { right: 16px; left: 16px; width: auto; top: auto; bottom: 150px; transform: translateY(12px); }
-  .penthouse .hud-panel.visible { transform: none; }
-  .penthouse .help-keymap { grid-template-columns: 1fr; }
-}
-@media (pointer: coarse) { .penthouse .kc .kc-key { display: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .penthouse .kc, .penthouse .hud-panel { transition: none; }
-}
-@media (max-width: 1180px) { .penthouse #room-hint { bottom: 100px; } }
-@media (max-width: 1000px) and (min-width: 701px) {
-  .penthouse .hud-panel { top: auto; bottom: 104px; right: 24px; transform: translateY(12px); }
-  .penthouse .hud-panel.visible { transform: none; }
+  .penthouse #loading, .penthouse #gl { transition: none; }
+  .penthouse .arrival .arrival-late { animation: arrival-late 1ms linear 8s forwards !important; }
 }
