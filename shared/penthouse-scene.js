@@ -40,7 +40,7 @@
   let roomModel, workstation, probeTarget, probeCamera, probeMap, probeDirty=false, hdrEnabled=false;
   let bloomComposite, reflectionVisibility, extras = null;
   let frame = 0, lastFrame = 0, flight = null, inComputer = false, ready = false;
-  let lightOn = true, mood = window.PenthouseTime?.now() || 'night', moving = !reduced, modelLoaded = false, modelMetrics = null;
+  let lightOn = true, mood = window.PenthouseTime.now(), moving = !reduced, modelLoaded = false, modelMetrics = null;
   const ceilingLights = [], ceilingDiffusers = [], bounceMaterials = [];
   let currentView = 'room', lastFocus, oldPose, screenDirty = true, refreshing = false;
   let screenBounds, computerBlend = 0, backdropBlend = 0, computerAlignment = 0;
@@ -548,24 +548,60 @@
     lights.ceilingShadow.intensity=lightOn?.22:0;
     probeDirty=true;
   }
-  // One room, three lightings. The visitor's clock picks one (penthouse-time.js);
-  // the city, weather, glass and sound follow the same name.
+  // One room under a changing sky. penthouse-time.js says which two of these the
+  // moment lies between and what the weather is; the city, rain, glass and sound follow.
   const MOODS={
     night:{fog:0x243e4b,density:.0010,hemi:[0x779ab4,0x293c43,.17],sun:[0x759ab2,.045,[35,20,-65]],fill:[0xa9c9d2,.2],window:[0x6fc5df,.65,0xc876b6,.38],exposure:1.08,bloom:[.22,.75]},
+    dawn:{fog:0xb88a86,density:.0012,hemi:[0xc3bfd0,0x5f5558,.42],sun:[0xff9c66,3,[39,8,-58]],fill:[0xcfc6d6,.2],window:[0xf0b7a4,1,0xe8a0a0,.8],exposure:1,bloom:[.15,1.2]},
     morning:{fog:0xecc09a,density:.0013,hemi:[0xf3e4d2,0x8d7a69,.75],sun:[0xffb673,12,[38,17,-56]],fill:[0xf0e2d2,.22],window:[0xffe2c4,1.5,0xffe2c4,1.3],exposure:.92,bloom:[.10,1.6]},
-    noon:{fog:0xb9d3e2,density:.0012,hemi:[0xdcecf8,0x8f8a80,.95],sun:[0xfff1de,8,[14,46,-40]],fill:[0xe6eef4,.3],window:[0xe4f1fb,1.9,0xe4f1fb,1.7],exposure:.92,bloom:[.08,1.8]}
+    noon:{fog:0xb9d3e2,density:.0012,hemi:[0xdcecf8,0x8f8a80,.95],sun:[0xfff1de,8,[14,46,-40]],fill:[0xe6eef4,.3],window:[0xe4f1fb,1.9,0xe4f1fb,1.7],exposure:.92,bloom:[.08,1.8]},
+    evening:{fog:0xe6a880,density:.0013,hemi:[0xf0d8c8,0x86695c,.7],sun:[0xffa260,4.5,[-46,15,-46]],fill:[0xecd6c8,.22],window:[0xffd0a8,1.4,0xffc8a8,1.2],exposure:.93,bloom:[.11,1.6]},
+    dusk:{fog:0x86647c,density:.0011,hemi:[0x9aa0c4,0x453f50,.32],sun:[0xff8458,1.2,[-41,6,-54]],fill:[0xb8b6d4,.2],window:[0xb49ad0,.85,0xe08a94,.65],exposure:1.04,bloom:[.18,1]}
   };
-  function setMood(name) {
-    if(!MOODS[name])name=mood;mood=name;const m=MOODS[name];root.dataset.time=name;
-    city.setMood(name);weather?.setMood(name);if(weather)weather.group.visible=name==='night';extras?.setMood(name);deskPhone?.setMood(name);
-    scene.fog.color.set(m.fog).convertSRGBToLinear();scene.fog.density=m.density;
-    lights.hemi.color.set(m.hemi[0]);lights.hemi.groundColor.set(m.hemi[1]);lights.hemi.intensity=m.hemi[2];
-    lights.sun.color.set(m.sun[0]);lights.sun.intensity=m.sun[1];lights.sun.position.set(...m.sun[2]);
-    lights.fill.color.set(m.fill[0]);lights.fill.intensity=m.fill[1];
-    lights.cityCyan.color.set(m.window[0]);lights.cityCyan.intensity=m.window[1];lights.cityRose.color.set(m.window[2]);lights.cityRose.intensity=m.window[3];
-    if(bloomPass){bloomPass.strength=m.bloom[0];bloomPass.threshold=hdrEnabled?m.bloom[1]:.80;}
-    renderer.toneMappingExposure=m.exposure;if(outputPass)outputPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;
-    renderer.shadowMap.needsUpdate=true;probeDirty=true;
+  const storm={sun:.045,color:new T.Color(0x759ab2),hemi:.17,lit:false};
+  let conditions=window.PenthouseTime.conditions(), easing=null, skyDue=0, weatherDue=Infinity;
+  function setSky(sky) {
+    const a=MOODS[sky.from],b=MOODS[sky.to],t=sky.mix,number=(x,y)=>x+(y-x)*t,color=(x,y)=>new T.Color(x).lerp(new T.Color(y),t);
+    const night=(sky.from==='night'?1-t:0)+(sky.to==='night'?t:0),overcast=Math.max(0,sky.cover)*(1-night),clear=Math.max(0,-sky.cover);
+    const sunlit=1-Math.max(overcast*.94,sky.fog*.75*(1-night));
+    if(mood!==sky.name||root.dataset.time!==sky.name){mood=sky.name;root.dataset.time=mood;deskPhone?.setMood(mood);}
+    city.setSky(sky);weather?.setSky({night,rain:sky.rain,snow:sky.snow});extras?.setSky({night,noon:(sky.from==='noon'?1-t:0)+(sky.to==='noon'?t:0),rain:sky.rain,snow:sky.snow,fog:sky.fog});
+    const grey=c=>{const l=c.r*.3+c.g*.59+c.b*.11;return c.lerp(new T.Color(l*.95,l,l*1.05),Math.min(1,overcast*.85+sky.fog*.4*(1-night)));};
+    // Fog mixes in linear light, like the towers it hides; the lamps keep their authored values.
+    scene.fog.color.copy(grey(new T.Color(a.fog).convertSRGBToLinear().lerp(new T.Color(b.fog).convertSRGBToLinear(),t))).multiplyScalar(1-.55*sky.rain*(1-night));
+    scene.fog.density=number(a.density,b.density)*(1-.3*clear+.1*sky.rain*(1-night)+.15*sky.snow+1.3*sky.fog);
+    lights.hemi.color.copy(grey(color(a.hemi[0],b.hemi[0])));lights.hemi.groundColor.copy(color(a.hemi[1],b.hemi[1]));storm.hemi=lights.hemi.intensity=number(a.hemi[2],b.hemi[2]);
+    storm.color.copy(color(a.sun[0],b.sun[0]));lights.sun.color.copy(storm.color);storm.sun=lights.sun.intensity=number(a.sun[1],b.sun[1])*sunlit;
+    lights.sun.position.set(...a.sun[2]).lerp(new T.Vector3(...b.sun[2]),t);
+    lights.fill.color.copy(grey(color(a.fill[0],b.fill[0])));lights.fill.intensity=number(a.fill[1],b.fill[1]);
+    lights.cityCyan.color.copy(grey(color(a.window[0],b.window[0])));lights.cityCyan.intensity=number(a.window[1],b.window[1]);lights.cityRose.color.copy(grey(color(a.window[2],b.window[2])));lights.cityRose.intensity=number(a.window[3],b.window[3]);
+    if(bloomPass){bloomPass.strength=number(a.bloom[0],b.bloom[0]);bloomPass.threshold=hdrEnabled?number(a.bloom[1],b.bloom[1]):.80;}
+    renderer.toneMappingExposure=number(a.exposure,b.exposure);if(outputPass)outputPass.uniforms.toneMappingExposure.value=renderer.toneMappingExposure;
+    renderer.shadowMap.needsUpdate=true;
+  }
+  function showPlace() { const line=document.getElementById('room-place'),text=window.PenthouseTime.place();if(line.textContent!==text)line.textContent=text; }
+  function showSky() { setSky(window.PenthouseTime.sky(conditions)); }
+  function loadWeather() {
+    weatherDue=performance.now()+window.PenthouseTime.FRESH_MS;
+    showPlace();
+    window.PenthouseTime.load().then(next=>{
+      if(!next||disposed)return;
+      showPlace();
+      // Before the room is on show there is nothing to ease from.
+      if(!ready||reduced){conditions=next;if(ready){showSky();probeDirty=true;}return;}
+      easing={from:conditions,to:next,start:performance.now()};
+    });
+  }
+  // The light creeps with the clock and eases when new weather arrives. Reflections
+  // are re-captured only once it has settled: that is the one costly part.
+  function followSky(now) {
+    if(easing){
+      const p=Math.min(1,(now-easing.start)/5000);conditions=window.PenthouseTime.blend(easing.from,easing.to,p*p*(3-2*p));showSky();
+      if(p===1){easing=null;probeDirty=true;}
+    }else if(now>=skyDue){
+      const first=!skyDue;skyDue=now+60000;if(!first){showSky();probeDirty=true;}
+      if(now>=weatherDue)loadWeather();
+    }
   }
   function paintMotion() {
     const button=document.getElementById('motion-toggle');button.setAttribute('aria-pressed',String(moving));button.textContent=moving?'on':'off';
@@ -674,12 +710,14 @@
     const loading=document.getElementById('loading');loading.style.opacity='1';loading.style.display='flex';loading.innerHTML='';const panel=document.createElement('div');panel.className='term error-actions';panel.style.display='block';const text=document.createElement('p');text.textContent=message;panel.append(text);const link=document.createElement('a');link.href='?as='+owner.key+'&scene=desktop';link.textContent='Open the accessible desktop';panel.append(link);loading.append(panel);
   }
   function updateStormLighting(strength) {
-    if(mood!=='night')return;
+    // Between flashes the sky's own light stands; restore it once after each.
+    if(!strength&&!storm.lit)return;
+    storm.lit=strength>0;
     // Reuse the existing fixed-direction light and its cached shadows. The floor
     // captures this flash naturally; no cubemap rebake or extra scene pass is needed.
-    lights.sun.intensity=.045+strength*.72;
-    lights.sun.color.set(0x759ab2).lerp(stormWhite,strength);
-    lights.hemi.intensity=.17+strength*.12;
+    lights.sun.intensity=storm.sun+strength*.72;
+    lights.sun.color.copy(storm.color).lerp(stormWhite,strength);
+    lights.hemi.intensity=storm.hemi+strength*.12;
     weather?.setLightning(strength);
   }
   function animate(now) {
@@ -710,14 +748,14 @@
       }
       if(p===1)finishFlight();
     }
-    if(!flight&&!inComputer)controls.update(dt);extras?.update();workstation?.update(elapsed);city.update(elapsed,moving&&!reduced);updateStormLighting(city.getLightningIntensity());const hologramLight=city.getHologramLight();weather?.setHologramLight(hologramLight?{...hologramLight,strength:hologramLight.intensity}:null);weather?.update(elapsed);if(probeDirty)refreshRoomProbe();weather?.capture(renderer,scene,camera,[floorReflection]);if(composer)composer.render(dt);else renderer.render(scene,camera);
+    followSky(now);if(!flight&&!inComputer)controls.update(dt);extras?.update();workstation?.update(elapsed);city.update(elapsed,moving&&!reduced);updateStormLighting(city.getLightningIntensity());const hologramLight=city.getHologramLight();weather?.setHologramLight(hologramLight?{...hologramLight,strength:hologramLight.intensity}:null);weather?.update(elapsed);if(probeDirty)refreshRoomProbe();weather?.capture(renderer,scene,camera,[floorReflection]);if(composer)composer.render(dt);else renderer.render(scene,camera);
     monitorFrame(now);
     return true;
   }
   async function init() {
     try {
       // The desktop's wandering critters and notes only matter on the computer.
-      setDesktopAmbient(false);
+      setDesktopAmbient(false);loadWeather();
       window.PenthouseLightingOptimization?.install(T);
       scene=new T.Scene();scene.fog=new T.FogExp2(0x9b7150,.0042);
       // The composer renders scene edges into an ordinary HDR target and applies
@@ -745,7 +783,7 @@
       arrival?.progress('traffic',1);arrival?.stage('Opening the view…');arrival?.progress('view',.1);
       weatherQuality.captureScale=lite?Math.min(.5,quality.captureScale):quality.captureScale;
       weather=window.PenthouseWeather?.create(T,{lite,quality:weatherQuality});if(weather){scene.add(weather.group);weather.resize(innerWidth,innerHeight);}
-      buildPostprocessing();setMood();
+      buildPostprocessing();showSky();probeDirty=true;
       // The room opens by city light; the ceiling panels are a click (or L) away.
       setCeiling(false);
       // Optional review view keeps exposure fixed while isolating aerial perspective.
@@ -756,7 +794,7 @@
         extras=window.PenthouseExtras?.attach({T,turntable:deckModel,scene,camera,controls,city,renderer,roomModel,owner,hotspot,on,enterComputer,say:sayLine,
           baseFov:()=>innerWidth<700?58:52,reduced:()=>reduced||!moving,isFlying:()=>!!flight,isInComputer:()=>inComputer,isFlyingToComputer:()=>!!flight?.computer})||null;
       }catch(error){console.warn('Penthouse extras unavailable',error);extras=null;}
-      extras?.setMood(mood);
+      showSky();
       if(search.has('perf')){perfPanel=document.createElement('pre');perfPanel.id='perf-panel';perfPanel.className='room-ui';document.body.append(perfPanel);renderer.info.autoReset=false;}
       screenHost.inert=true;screenHost.setAttribute('aria-hidden','true');paintMotion();sayLine();
       ready=true;window.__sceneLoaded=true;
@@ -797,5 +835,5 @@
     controls?.dispose();city?.dispose();weather?.dispose();bloomPass?.dispose();outputPass?.material.dispose();fxaaPass?.material.dispose();composer?.renderTarget1.dispose();composer?.renderTarget2.dispose();probeTarget?.dispose();probeMap?.dispose();floorReflection?.getRenderTarget().dispose();
     const geometries=new Set(),materials=new Set(),textures=new Set();scene?.traverse(o=>{if(o.geometry)geometries.add(o.geometry);[].concat(o.material||[]).forEach(m=>{materials.add(m);for(const value of Object.values(m)){if(value?.isTexture)textures.add(value);}});});geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());renderer?.dispose();
   }
-  window.PenthouseScene={init,enterComputer,enterPhone,exitPhone,exitComputer,goTo,setMood,dispose,getStatus:()=>({ready,extras:extras?.stats()||null,modelLoaded,modelMetrics,workstation:workstation?.getStats(),city:city?.getStats?.(),weather:!!weather,mood,lightOn,moving,view:currentView,inComputer,device,transition:flight?.computer||null,lite,rendering:{pixelRatio:renderer?.getPixelRatio(),hdr:hdrEnabled,qualityTier,quality:quality.name,forced:forcedQuality!==null,monitor:{samples:frameSamples.length,slowFor:slowSince?Math.round(performance.now()-slowSince):0,warmup:Math.max(0,Math.round(monitorFrom-performance.now()))}},look:controls?.getState?.(),drawCalls:renderer?.info.render.calls})};
+  window.PenthouseScene={init,enterComputer,enterPhone,exitPhone,exitComputer,goTo,dispose,getStatus:()=>({ready,extras:extras?.stats()||null,modelLoaded,modelMetrics,workstation:workstation?.getStats(),city:city?.getStats?.(),weather:!!weather,mood,conditions,lightOn,moving,view:currentView,inComputer,device,transition:flight?.computer||null,lite,rendering:{pixelRatio:renderer?.getPixelRatio(),hdr:hdrEnabled,qualityTier,quality:quality.name,forced:forcedQuality!==null,monitor:{samples:frameSamples.length,slowFor:slowSince?Math.round(performance.now()-slowSince):0,warmup:Math.max(0,Math.round(monitorFrom-performance.now()))}},look:controls?.getState?.(),drawCalls:renderer?.info.render.calls})};
 })();

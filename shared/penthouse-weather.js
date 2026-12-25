@@ -15,7 +15,7 @@
     const viewport=new T.Vector2(1,1),captureSize=new T.Vector2(1,1);
     const target=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter,format:T.RGBAFormat,type:T.UnsignedByteType,depthBuffer:true,stencilBuffer:false});
     target.texture.encoding=T.LinearEncoding;target.texture.generateMipmaps=false;
-    const shared={uLightning:{value:0},uTime:{value:0},uScene:{value:target.texture},uViewport:{value:viewport},uCaptureSize:{value:captureSize},uCaptured:{value:0},uNight:{value:0},uViewValid:{value:1},uImpactRate:{value:1},uRunRate:{value:quality.runRate??1},uBeadDistance:{value:new T.Vector2(quality.beadFadeStart??2,quality.beadFadeEnd??4.1)}};
+    const shared={uAmount:{value:1},uSnow:{value:0},uLightning:{value:0},uTime:{value:0},uScene:{value:target.texture},uViewport:{value:viewport},uCaptureSize:{value:captureSize},uCaptured:{value:0},uNight:{value:0},uViewValid:{value:1},uImpactRate:{value:1},uRunRate:{value:quality.runRate??1},uBeadDistance:{value:new T.Vector2(quality.beadFadeStart??2,quality.beadFadeEnd??4.1)}};
     function renderSize(renderer){const current=renderer.getRenderTarget();if(current)viewport.set(current.width,current.height);else renderer.getDrawingBufferSize(viewport);}
 
     // Rain occupies three exterior volumes, in world units (four units/metre).
@@ -39,25 +39,28 @@
     for(const [name,array,size] of [['position',positions,3],['aEnd',ends,1],['aSide',sides,1],['aSpeed',speeds,1],['aVariation',variations,1],['aLayer',layers,1]])rainGeometry.setAttribute(name,new T.BufferAttribute(array,size));
     const hologram={uHoloPosition:{value:new T.Vector3()},uHoloColor:{value:new T.Color(.12,.48,.85)},uHoloRadius:{value:1},uHoloStrength:{value:0}};
     const rainMaterial=new T.ShaderMaterial({transparent:true,depthWrite:false,side:T.DoubleSide,toneMapped:true,extensions:{derivatives:true},
-      uniforms:{uLightning:shared.uLightning,uTime:shared.uTime,uViewport:shared.uViewport,...hologram,uNight:shared.uNight,uColor:{value:linear(0xa8bdc8)},uOpacity:{value:.42}},
-      vertexShader:`attribute float aEnd,aSide,aSpeed,aVariation,aLayer;uniform float uTime,uNight,uHoloRadius,uHoloStrength,uLightning;uniform vec2 uViewport;uniform vec3 uHoloPosition,uHoloColor;
+      uniforms:{uAmount:shared.uAmount,uSnow:shared.uSnow,uLightning:shared.uLightning,uTime:shared.uTime,uViewport:shared.uViewport,...hologram,uNight:shared.uNight,uColor:{value:linear(0xa8bdc8)},uOpacity:{value:.42}},
+      vertexShader:`attribute float aEnd,aSide,aSpeed,aVariation,aLayer;uniform float uTime,uNight,uHoloRadius,uHoloStrength,uLightning,uAmount,uSnow;uniform vec2 uViewport;uniform vec3 uHoloPosition,uHoloColor;
         varying float vAcross,vEnd,vAlpha,vWidth,vSoftness;varying vec3 vLight;
         void main(){
+          // Light rain is fewer, finer drops. Snow is the same field, slow, wide and drifting.
+          if(aVariation>uAmount){gl_Position=vec4(2.,2.,2.,1.);return;}
+          float speed=aSpeed*mix(1.,.13,uSnow);
           float top=aLayer<.5?140.:aLayer<1.5?420.:900.;float span=aLayer<.5?230.:aLayer<1.5?760.:1500.;
-          vec3 p=position;p.y=top-mod(top-position.y+uTime*aSpeed,span);
+          vec3 p=position;p.y=top-mod(top-position.y+uTime*speed,span);
           // Broad gusts change over space and time. Rain remains world-anchored
           // during camera movement, rather than tracking the screen or eye.
           float gust=sin(uTime*.22+position.z*.003)+.35*sin(uTime*.57+position.x*.011);
-          p.x+=sin(uTime*.25+aVariation*17.+position.y*.009)*.58;
+          p.x+=sin(uTime*.25+aVariation*17.+position.y*.009)*mix(.58,2.4,uSnow);
           p.z+=sin(uTime*.18+aVariation*9.)*.22;
-          float exposure=mix(.010,.025,aVariation);vec3 velocity=vec3(-1.2-gust*.8,-aSpeed,.28+gust*.16);
+          float exposure=mix(mix(.010,.025,aVariation),.075,uSnow);vec3 velocity=vec3(-1.2-gust*.8,-speed,.28+gust*.16);
           vec3 streak=velocity*exposure;
           vec4 head=projectionMatrix*modelViewMatrix*vec4(p,1.);
           vec4 tail=projectionMatrix*modelViewMatrix*vec4(p+streak,1.);
           vec2 direction=(tail.xy/max(tail.w,.1)-head.xy/max(head.w,.1))*uViewport;
           float lengthSquared=max(dot(direction,direction),.0001);vec2 across=vec2(-direction.y,direction.x)*inversesqrt(lengthSquared);
           vec4 clip=mix(head,tail,aEnd);float distanceToEye=length((modelViewMatrix*vec4(p,1.)).xyz);
-          float physicalWidth=mix(.012,.029,aVariation*aVariation);
+          float physicalWidth=mix(mix(.012,.029,aVariation*aVariation),mix(.13,.24,aVariation),uSnow);
           float projectedRadius=physicalWidth*projectionMatrix[1][1]*uViewport.y/max(head.w,.1)*.5;
           // Mid/far layers lose contrast and develop a broad optical response.
           vSoftness=mix(.15,.70,smoothstep(120.,900.,distanceToEye));
@@ -77,11 +80,13 @@
           // Low drops catch the street's light pollution from beneath.
           float streetGlow=clamp(exp(-(p.y*.25+92.)/34.),0.,1.6);
           vLight+=vec3(.95,.48,.30)*streetGlow*mix(.18,.42,uNight);
+          // By day the whole sky lights the drops; flakes scatter it far more than rain.
+          vLight+=vec3(.62,.66,.70)*(1.-uNight)*mix(.55,1.6,uSnow)+vec3(.30,.33,.38)*uSnow*uNight;
           float backlight=.48+.52*pow(max(0.,dot(normalize(cameraPosition-p),normalize(uHoloPosition-p))),2.);
           vLight+=uHoloColor*holo*backlight*.4;
-          vAlpha=rainPatch*distanceFade*depthSoftening*(.30+.70*aVariation*aVariation);
+          vAlpha=rainPatch*distanceFade*depthSoftening*mix(.30+.70*aVariation*aVariation,2.6,uSnow);
         }`,
-      fragmentShader:`uniform vec3 uColor;uniform float uOpacity;varying float vAcross,vEnd,vAlpha,vWidth,vSoftness;varying vec3 vLight;
+      fragmentShader:`uniform vec3 uColor;uniform float uOpacity,uSnow;varying float vAcross,vEnd,vAlpha,vWidth,vSoftness;varying vec3 vLight;
         void main(){
           float footprint=max(length(vec2(dFdx(vAcross),dFdy(vAcross))),.001);
           float lo=vAcross-footprint*.5,hi=vAcross+footprint*.5;
@@ -91,6 +96,8 @@
           float halo=exp(-vAcross*vAcross/max(.02,vSoftness*vSoftness))*vWidth*.60;
           float edge=mix(core,halo,clamp(vSoftness*.85,0.,.7));
           float taper=smoothstep(0.,.16,vEnd)*(1.-smoothstep(.76,1.,vEnd));
+          // A flake is a soft disc rather than a streak.
+          if(uSnow>.5){edge=max(edge,vWidth*.9);taper=1.-smoothstep(.30,1.,length(vec2(vAcross/clamp(vWidth*1.15,.6,1.),vEnd*2.-1.)));}
           float illumination=max(vLight.r,max(vLight.g,vLight.b));
           float alpha=uOpacity*vAlpha*edge*taper*min(illumination,1.8);
           if(alpha<.0003)discard;
@@ -372,7 +379,16 @@
       // Test hooks: bead visibility range (metres) and impact frequency multiplier.
       setGlassTest(o){if(o.beadFadeStart!==undefined)shared.uBeadDistance.value.x=o.beadFadeStart;if(o.beadFadeEnd!==undefined)shared.uBeadDistance.value.y=o.beadFadeEnd;if(o.impactRate!==undefined)shared.uImpactRate.value=o.impactRate;if(o.runRate!==undefined)shared.uRunRate.value=o.runRate;if(o.visible!==undefined)panes.forEach(m=>m.visible=o.visible);},
       resize,
-      setMood(name){const night=name==='night';shared.uNight.value=night?1:0;rainMaterial.uniforms.uColor.value.copy(linear(night?0xa4b9c5:0xc4cacc));rainMaterial.uniforms.uOpacity.value=night?.52:.36;},
+      // amounts 0..1; night 1 is the authored storm. Nothing is drawn, or captured, when it is dry.
+      setSky({night,rain,snow}){
+        const snowing=snow>rain,amount=Math.max(rain,snow);group.visible=amount>.02;
+        shared.uNight.value=night;shared.uSnow.value=snowing?1:0;shared.uAmount.value=Math.min(1,(snowing?.45:.25)+.75*amount);
+        // Snow melts on the warm glass, so the panes stay clear of drops.
+        panes.forEach(mesh=>{mesh.visible=!snowing&&rain>.05;});shared.uImpactRate.value=.3+.7*rain;
+        rainMaterial.uniforms.uColor.value.copy(linear(0xc4cacc)).lerp(linear(0xa4b9c5),night);
+        if(snowing)rainMaterial.uniforms.uColor.value.setRGB(1.5,1.55,1.6).multiplyScalar(1.6-night*.8);
+        rainMaterial.uniforms.uOpacity.value=(.36+.16*night)*Math.min(1,.4+amount);
+      },
       // City-space metres and linear light colour; use the same authored source
       // as the facade and haze shaders. Null clears it when a scene is hidden.
       setHologramLight(state){

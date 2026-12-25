@@ -65,3 +65,8 @@ The record player on the desk is ["Vinyl player Pioneer"](https://sketchfab.com/
 ### Desk phone
 
 The phone on the desk is ["Low Poly iPhone 1st Gen"](https://sketchfab.com/3d-models/low-poly-iphone-1st-gen-87547e78765b4407b0348497fca12d1c) by [Macky](https://sketchfab.com/mackydesign), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The Blender file was downloaded from Sketchfab by the site owner on 2026-12-25. Changes: `artwork/phone/prepare.py` converts it to GLB at real size, paints the home screen and the logo out of its picture and re-encodes it; the site adds its own live screen. iPhone is a trademark of Apple Inc., which is not affiliated with this site.
+
+
+### Weather
+
+The weather outside the window and the temperature in the corner of the room come from [Open-Meteo](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). `api/weather.js` turns its weather codes into amounts of rain, snow and fog.

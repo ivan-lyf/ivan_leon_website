@@ -29,6 +29,12 @@ html.penthouse { color-scheme: dark; }
 .penthouse [data-say=record] { word-break: keep-all; overflow-wrap: anywhere; }
 .penthouse .line-aside { flex: none; font-size: 17px; line-height: 48px; }
 .penthouse:is(.in-computer,.computer-transition) #room-line { opacity: 0; }
+
+/* The visitor's area and temperature. The corner is bright by day, so it carries its own shade. */
+.penthouse #room-place { position: fixed; z-index: 5; top: 32px; right: 56px; margin: 0; max-width: calc(100vw - 112px); font-size: 17px; line-height: 24px; text-align: right; pointer-events: none; transition: opacity .5s; }
+.penthouse #room-place::before { content: ''; position: absolute; z-index: -1; top: -32px; right: -56px; width: calc(100% + 260px); height: 190px; background: radial-gradient(farthest-side at 100% 0, #060a0d99, #060a0d59 45%, transparent); }
+.penthouse:is([data-time=morning],[data-time=noon]) #room-place::before { background: radial-gradient(farthest-side at 100% 0, #15110de0, #15110db3 45%, transparent); }
+.penthouse #room-place:empty, .penthouse:is(.in-computer,.computer-transition,.room-loading) #room-place { opacity: 0; }
 .penthouse:is(.in-computer,.computer-transition) #room-line :is(button, a) { pointer-events: none; }
 
 .penthouse #room-tooltip { position: fixed; z-index: 5; top: 0; left: 0; pointer-events: none; padding: 6px 11px; background: #fff; color: #101418; font-size: 15px; line-height: 20px; opacity: 0; }
@@ -82,6 +88,8 @@ html.penthouse { color-scheme: dark; }
   .penthouse #room-line { left: 20px; right: 20px; bottom: 20px; flex-direction: column; align-items: flex-start; gap: 6px; }
   .penthouse .line-say { font-size: 24px; line-height: 44px; }
   .penthouse .line-aside { font-size: 16px; line-height: 44px; }
+  .penthouse #room-place { top: 20px; right: 20px; max-width: calc(100vw - 40px); font-size: 16px; }
+  .penthouse #room-place::before { top: -20px; right: -20px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .penthouse *, .penthouse *::before, .penthouse *::after { transition-duration: .01ms !important; animation: none !important; }

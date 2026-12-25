@@ -1,7 +1,7 @@
 /* Penthouse sound: everything is synthesized with Web Audio, so there are no
  * audio files or licences. A rain-on-glass bed and a low city hum loop
  * underneath; one-shot voices (whale call, thunder, key clicks) are
- * built on demand. The rain stops for the dry daytime rooms (setRain). Nothing plays before the visitor's
+ * built on demand. The rain is as loud as it falls outside (setRain, 0 to 1). Nothing plays before the visitor's
  * first gesture (autoplay policy). The whole mix is low-passed while the
  * visitor is on the computer, and ducks under the record player.
  * API: window.PenthouseAudio.{unlock, setMuted, toggle, isMuted, setMuffle,
@@ -12,7 +12,7 @@
   const KEY = 'penthouse-sound';
   const BED = 0.16;
   let ctx = null, master = null, muffle = null, duck = null, bedGain = null, started = false;
-  let raining = true, rainBus = null;
+  let raining = 1, rainBus = null;
   let muted = false; try { muted = localStorage.getItem(KEY) === 'off'; } catch (_) {}
   const listeners = new Set();
   let noise = null, wipeVoice = null, lastClick = 0;
@@ -40,7 +40,7 @@
     master.connect(duck); duck.connect(muffle); muffle.connect(ctx.destination);
     noise = noiseBuffer(4, false);
     bedGain = ctx.createGain(); bedGain.gain.value = 1; bedGain.connect(master);
-    rainBus = ctx.createGain(); rainBus.gain.value = raining ? 1 : 0; rainBus.connect(bedGain);
+    rainBus = ctx.createGain(); rainBus.gain.value = raining; rainBus.connect(bedGain);
 
     // Rain on the glass: band-limited white noise with a slow, uneven swell.
     const rain = loop(noise), rainHp = ctx.createBiquadFilter(), rainLp = ctx.createBiquadFilter(), rainGain = ctx.createGain();
@@ -138,7 +138,7 @@
     const t = ctx.currentTime; wipeVoice.g.gain.setTargetAtTime(active ? .05 : 0, t, .05);
     if (active) wipeVoice.bp.frequency.setTargetAtTime(2200 + Math.random() * 900, t, .08);
   }
-  function setRain(on) { raining = !!on; if (rainBus) rainBus.gain.setTargetAtTime(raining ? 1 : 0, ctx.currentTime, .4); }
+  function setRain(amount) { raining = amount > .05 ? .3 + .7 * amount : 0; if (rainBus) rainBus.gain.setTargetAtTime(raining, ctx.currentTime, .4); }
   function setMuffle(amount) {
     if (!muffle) return;
     const f = 18000 * Math.pow(500 / 18000, Math.min(1, Math.max(0, amount)));

@@ -25,27 +25,32 @@
       function random() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
       function range(a, b) { return a + random() * (b - a); }
       function linear(value) { return new THREE.Color(value).convertSRGBToLinear(); }
-      function setLinear(color, value) { color.set(value).convertSRGBToLinear(); }
       function geometry(value) { geometries.push(value); return value; }
       function material(value) { materials.push(value); return value; }
       function texture(value) { textures.push(value); return value; }
       var box = geometry(new THREE.BoxGeometry(1, 1, 1));
       var plane = geometry(new THREE.PlaneGeometry(1, 1));
-      var colors = {
-        dusk: { top: '#202b34', horizon: '#5d686e', bottom: '#162c3a', building: '#25333d', window: '#c9d5d5', cool: '#79b8c9' },
-        night: { top: '#050a12', horizon: '#21313d', bottom: '#101e29', building: '#17232e', window: '#c6d3d4', cool: '#75b6c7' },
-        // Daylight adds a sun, lit clouds and sunlit facades; no storm, no street glow.
-        morning: { day: true, top: '#5f93c4', horizon: '#ffc78f', bottom: '#e3b795', building: '#25333d', window: '#c9d5d5', cool: '#79b8c9',
-          sun: [.55,.24,-.8], sunColor: '#ffd3a0', sunGain: .8, cloud: '#ffdcc0', clouds: .6, light: '#ffc58c', key: 8, sky: '#a9bfd6', skyGain: 1.7, haze: '#f0c6a0', density: .45 },
-        noon: { day: true, top: '#2f78bd', horizon: '#b4d6ea', bottom: '#a9c4d3', building: '#25333d', window: '#c9d5d5', cool: '#79b8c9',
-          sun: [.35,.86,.36], sunColor: '#fff6e6', sunGain: .3, cloud: '#ffffff', clouds: .75, light: '#fff3e0', key: 9.5, sky: '#b4cfe6', skyGain: 2.6, haze: '#c3dbe8', density: .4 }
+      // The day in six frames (penthouse-time.js); setSky blends the two either side of now.
+      var frames = {
+        night: { night: 1, top: '#050a12', horizon: '#21313d', bottom: '#101e29', sun: [-.6,.75,.4], sunColor: '#ffffff', sunGain: 0, cloud: '#26323d', clouds: 0,
+          light: '#ffffff', key: 1, sky: '#000000', skyGain: 0, haze: '#365265', density: 1.12, structure: '#b0b7bc', rib: '#a1adb6' },
+        dawn: { night: .42, top: '#3c5a8c', horizon: '#f0a27c', bottom: '#8c7480', sun: [.66,.07,-.75], sunColor: '#ff9c66', sunGain: .55, cloud: '#e6a594', clouds: .6,
+          light: '#ff9d68', key: 3, sky: '#8298c4', skyGain: 1.0, haze: '#c49488', density: .6, structure: '#d0c5b2', rib: '#c4c5bd' },
+        morning: { night: 0, top: '#5f93c4', horizon: '#ffc78f', bottom: '#e3b795', sun: [.55,.24,-.8], sunColor: '#ffd3a0', sunGain: .8, cloud: '#ffdcc0', clouds: .6,
+          light: '#ffc58c', key: 8, sky: '#a9bfd6', skyGain: 1.7, haze: '#f0c6a0', density: .45, structure: '#d0c5b2', rib: '#c4c5bd' },
+        noon: { night: 0, top: '#2f78bd', horizon: '#b4d6ea', bottom: '#a9c4d3', sun: [.35,.86,.36], sunColor: '#fff6e6', sunGain: .3, cloud: '#ffffff', clouds: .75,
+          light: '#fff3e0', key: 9.5, sky: '#b4cfe6', skyGain: 2.6, haze: '#c3dbe8', density: .4, structure: '#d0c5b2', rib: '#c4c5bd' },
+        evening: { night: 0, top: '#4f7fb4', horizon: '#ffb273', bottom: '#d99a78', sun: [-.62,.2,-.76], sunColor: '#ffb877', sunGain: .85, cloud: '#ffc79e', clouds: .65,
+          light: '#ffac6a', key: 7.5, sky: '#a3b2d2', skyGain: 1.6, haze: '#eeb088', density: .45, structure: '#d0c5b2', rib: '#c4c5bd' },
+        dusk: { night: .58, top: '#263c69', horizon: '#dc7a5c', bottom: '#66516a', sun: [-.68,.03,-.73], sunColor: '#ff7f52', sunGain: .4, cloud: '#b9798a', clouds: .6,
+          light: '#ff8a5c', key: 2, sky: '#6f82b4', skyGain: .8, haze: '#96738a', density: .75, structure: '#c3bdb5', rib: '#b5bcba' }
       };
       var skyUniforms = {
-        uTop: { value: linear(colors.night.top) }, uHorizon: { value: linear(colors.night.horizon) },
-        uBottom: { value: linear(colors.night.bottom) }, uTime: { value: 0 }, uPollution: { value: 1 },
-        uCloud: { value: linear('#ffffff') }, uClouds: { value: 0 }, uSun: { value: new THREE.Vector3(0,1,0) }, uSunColor: { value: linear('#ffffff') }, uSunGain: { value: 0 }
+        uTop: { value: linear(frames.night.top) }, uHorizon: { value: linear(frames.night.horizon) },
+        uBottom: { value: linear(frames.night.bottom) }, uTime: { value: 0 }, uPollution: { value: 1 },
+        uCloud: { value: linear('#ffffff') }, uClouds: { value: 0 }, uCover: { value: 0 }, uStars: { value: 0 }, uSun: { value: new THREE.Vector3(0,1,0) }, uSunColor: { value: linear('#ffffff') }, uSunGain: { value: 0 }
       };
-      var day=false;
+      var day=false,storm=false;
       Object.assign(skyUniforms,stormUniforms);
       var noiseFunctions = [
         'float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }',
@@ -79,11 +84,31 @@ vec3 cityFogMix(vec3 c,vec3 p){
 #endif
 }
 `;
+      // Daylight shows what the night hides, so by day the walls are built up from
+      // jointed blocks and lit by one sun shared by facades and structure.
+      var daylightGLSL=`
+uniform vec3 uSunDir,uSunLight,uSkyLight;uniform float uNight;
+vec3 daylight(vec3 n,float sun){
+  vec3 bounce=mix(uSkyLight,uSunLight*.16,.55)*.42;
+  return uSunLight*.80*max(dot(n,uSunDir),0.)*sun+mix(bounce,uSkyLight,.5+.5*n.y)*.72;
+}
+// p, size, joint and px (pixel footprint) are metres on the wall. Returns block
+// tone, joint coverage and edge relief, each fading out before it can shimmer.
+vec3 masonry(vec2 p,vec2 size,float bond,float joint,vec2 px,float id){
+  vec2 g=p/size;g.x+=bond*mod(floor(g.y),2.);vec2 c=floor(g),f=fract(g);
+  vec2 low=f*size,high=(1.-f)*size,d=min(low,high),strength=min(vec2(1.),vec2(joint)/px);
+  float seen=1.-smoothstep(.16,.55,max(px.x/size.x,px.y/size.y));
+  vec2 seam=(1.-smoothstep(vec2(joint*.5),vec2(joint*.5)+px,d))*strength;
+  float lip=joint*1.6+px.y;
+  float relief=((1.-smoothstep(joint*.5,lip+joint,high.y))-(1.-smoothstep(joint*.5,lip+joint,low.y)))*strength.y;
+  return vec3(hash(c+id)-.5,max(seam.x,seam.y),relief)*seen;
+}
+`;
       var skyMaterial = material(new THREE.ShaderMaterial({
         side: THREE.BackSide, depthWrite: false, fog: false, uniforms: skyUniforms,
         vertexShader: 'varying vec3 vDirection; void main(){vDirection=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
         fragmentShader: [
-          'varying vec3 vDirection; uniform vec3 uTop,uHorizon,uBottom; uniform float uTime,uPollution,uClouds,uSunGain;uniform vec3 uCloud,uSun,uSunColor;', noiseFunctions, stormGLSL,
+          'varying vec3 vDirection; uniform vec3 uTop,uHorizon,uBottom; uniform float uTime,uPollution,uClouds,uCover,uStars,uSunGain;uniform vec3 uCloud,uSun,uSunColor;', noiseFunctions, stormGLSL,
           'void main(){vec3 d=normalize(vDirection); float altitude=smoothstep(-.06,.48,d.y);',
           'vec3 color=mix(uHorizon,uTop,altitude); color=mix(color,uBottom,1.-smoothstep(-.55,-.07,d.y));',
           'vec2 p=vec2(atan(d.z,d.x)*5.7,asin(clamp(d.y,-1.,1.))*8.3)+vec2(uTime*.0018,0.);',
@@ -98,7 +123,10 @@ vec3 cityFogMix(vec3 c,vec3 p){
           'color+=cityLight*pollution*(.35+1.1*cloudMass)*uPollution;',
           'if(uLightning>0.){float flashFocus=exp(-max(0.,1.-dot(d,uStrike/max(length(uStrike),.001)))*10.);',
           'color+=vec3(.90,.95,1.)*uLightning*(2.5+4.5*flashFocus)*(.72+.28*cloudMass);}',
-          'if(uClouds>0.){float lift=smoothstep(-.05,.25,d.y);color=mix(color,uCloud*(.72+.28*cloud),smoothstep(.46,.74,cloud)*uClouds*lift);}',
+          'if(uClouds>0.){float lift=smoothstep(-.05,.25,d.y);color=mix(color,uCloud*(.72+.28*cloud),smoothstep(.46-uCover*.40,.74-uCover*.32,cloud)*min(1.,uClouds*(1.+max(uCover,0.)*.5))*lift);}',
+          // Stars come out only when the night is clear.
+          'if(uStars>0.){vec2 g=vec2(atan(d.z,d.x)*95.,d.y*110.);vec2 c=floor(g);float h=hash(c);vec2 o=fract(g)-.5-(vec2(hash(c+3.7),hash(c+9.1))-.5)*.6;',
+          'color+=vec3(.75,.85,1.)*step(.955,h)*exp(-dot(o,o)*160.)*(.25+.75*hash(c+5.3))*uStars*smoothstep(.04,.4,d.y);}',
           'if(uSunGain>0.){float s=max(dot(d,uSun),0.);color+=uSunColor*uSunGain*(pow(s,6.)*.35+pow(s,48.)*.6+pow(s,1400.)*6.);}',
           'gl_FragColor=vec4(color,1.);', '#include <tonemapping_fragment>', '#include <encodings_fragment>', '}'
         ].join('\n')
@@ -125,8 +153,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
         vec3 hologramReflection(vec3 p,vec3 direction,float roughness){vec3 d=hologramDelta(p);float spread=.018+roughness*3.+3./max(length(d),3.);float lobe=exp((dot(direction,normalize(d+vec3(.001)))-1.)/spread);return hologramGlow(p)*lobe;}
       `;
       var facadeUniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-        uBuilding:{value:linear(colors.night.building)},uWindow:{value:linear(colors.night.window)},
-        uCool:{value:linear(colors.night.cool)},uNight:{value:1},uSunDir:{value:new THREE.Vector3(-.6,.75,.4)},uSunLight:{value:linear('#ffffff')},uSkyLight:{value:new THREE.Color(0,0,0)},
+        uNight:{value:1},uSunDir:{value:new THREE.Vector3(-.6,.75,.4)},uSunLight:{value:linear('#ffffff')},uSkyLight:{value:new THREE.Color(0,0,0)},
         uExterior:{value:null},uExteriorReady:{value:0},uCityShadow:{value:null},uCityShadowFaceStep:{value:0}
       }]);
       var logoUniforms={uLogoPos:{value:[]},uLogoColor:{value:[]}};for(var li=0;li<8;li++){logoUniforms.uLogoPos.value.push(new THREE.Vector4(0,-1e4,0,.001));logoUniforms.uLogoColor.value.push(new THREE.Vector4(0,0,0,0));}
@@ -148,8 +175,9 @@ vec3 cityFogMix(vec3 c,vec3 p){
           #include <common>
           #include <fog_pars_fragment>
           varying vec3 vWorldPosition,vNormal,vViewDirection,vBuildingOrigin,vBuildingSize;varying float vSeed,vFamily,vRound,vUseClass,vSkin;varying vec4 vShadowRect;
-          uniform vec3 uBuilding,uWindow,uCool;uniform vec3 uSunDir,uSunLight,uSkyLight;uniform float uNight,uExteriorReady;uniform samplerCube uExterior;
+          uniform float uExteriorReady;uniform samplerCube uExterior;
           ${noiseFunctions}
+          ${daylightGLSL}
           ${glowGLSL}
           ${stormGLSL}
           ${cityFogGLSL}
@@ -251,7 +279,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
             float fresnel=.03+.62*pow(1.-clamp(abs(dot(n,view)),0.,1.),5.);
             // Glass is never clean: rain rivulets sharpen reflections in thin
             // tracks; settled dirt and residue roughen and grey the rest.
-            float rivulet=smoothstep(.70,.95,noise(vec2(wall.x*6.3+id,wall.y*.085)))*(.45+.55*noise(wall*vec2(2.,.5)+id));
+            float rivulet=uNight<=0.?0.:smoothstep(.70,.95,noise(vec2(wall.x*6.3+id,wall.y*.085)))*(.45+.55*noise(wall*vec2(2.,.5)+id));
             float dirt=smoothstep(.32,.82,fbm(wall*vec2(.8,.22)+id*1.7))*(.45+surfaceAge*1.6);
             vec3 glassTint=vec3(.68,.84,.91);float paneRoughness=.013;
             if(vFamily>.5&&vFamily<1.5){glassTint=vec3(.83,.88,.76);paneRoughness=.031;}
@@ -262,7 +290,7 @@ vec3 cityFogMix(vec3 c,vec3 p){
             vec3 reflectedDirection=reflect(-view,normalize(n+tangent*(streak-.5)*.008));
             vec3 reflectionSpread=tangent*paneRoughness+vec3(0.,paneRoughness*.5,0.);
             vec3 reflected=mix(vec3(.004,.007,.012),vec3(.014,.022,.032),smoothstep(-.2,.5,reflectedDirection.y))*(.12+fresnel*.8);
-            if(uExteriorReady>.5){
+            if(uExteriorReady>.5&&uNight>0.){
               vec3 env=textureCube(uExterior,reflectedDirection).rgb*.5;
               env+=textureCube(uExterior,normalize(reflectedDirection+reflectionSpread)).rgb*.25;
               env+=textureCube(uExterior,normalize(reflectedDirection-reflectionSpread)).rgb*.25;
@@ -311,6 +339,93 @@ vec3 cityFogMix(vec3 c,vec3 p){
             color+=roomTint*level*occupied*inner*dirt*.012;
             color+=edge*vec3(.016,.022,.027)*key;
             color=mix(color,cladding*.70,roof);
+            if(uNight<.999){
+              vec2 bayMetres=vec2(bayWidth,3.2),metres=grid*bayMetres,px=max(aa*bayMetres,vec2(.0005));
+              vec2 blockSize=vec2(bayWidth,1.6);float bond=0.,joint=.035,recess=.30;vec3 frameColor=vec3(.035,.04,.045);
+              if(vFamily>.5&&vFamily<1.5){blockSize=vec2(bayWidth*.5,.8);bond=.5;recess=.48;frameColor=vec3(.10,.09,.075);}
+              else if(vFamily>1.5&&vFamily<2.5){blockSize=vec2(bayWidth/3.,.4);bond=.5;joint=.028;recess=.42;frameColor=vec3(.045,.032,.024);}
+              else if(vFamily>2.5&&vFamily<3.5){recess=.36;frameColor=vec3(.13,.15,.15);}
+              else if(vFamily>3.5){blockSize=vec2(bayWidth,3.2/3.);joint=.045;recess=.55;}
+              vec3 sunLocal=vec3(dot(uSunDir,tangent),uSunDir.y,dot(uSunDir,n));
+              float facing=step(.02,sunLocal.z);vec2 sunSlope=sunLocal.xy/max(sunLocal.z,.12)/bayMetres;
+              float streetShade=mix(.66,1.,smoothstep(-95.,5.,vWorldPosition.y));
+
+              // Wall: jointed blocks, a spandrel set back between the piers, and
+              // the shadows that piers, lintels and sills throw across it.
+              vec3 blocks=masonry(metres,blockSize,bond,joint,px,id);
+              float mottled=mix(.5,noise(metres*1.7+id)*.65+noise(metres*5.3+id)*.35,fineDetail);
+              vec3 wallColor=stone*1.12*mix(.86,1.14,hash(vec2(stableSeed,2.)))*mix(vec3(1.05,1.,.94),vec3(.95,1.,1.06),hash(vec2(stableSeed,8.)));
+              wallColor*=(1.+blocks.x*.30)*(.78+.44*mottled);
+              wallColor*=mix(1.,.76,smoothstep(.46,.80,grime));
+              // Rain carries dirt down from the ends of each sill.
+              wallColor*=1.-runoff*mix(.18,.5,surfaceAge);
+              float solid=glazingZone*(1.-cornerFace);
+              float spandrel=pane(vec2(part.x,.5),vec2(opening.x,0.),vec2(opening.z,1.),aa)*solid;
+              float setback=.16;
+              float pierShade=1.-pane(vec2(part.x+sunSlope.x*setback,.5),vec2(opening.x,0.),vec2(opening.z,1.),aa);
+              float underSill=opening.y-.035-part.y;
+              float sillShade=smoothstep(-aa.y,aa.y,underSill)*(1.-smoothstep(-aa.y,aa.y,underSill-max(sunSlope.y,0.)*.22));
+              float wallSun=visibility*(1.-spandrel*max(pierShade,sillShade));
+              wallColor*=mix(1.,vFamily<.5?.72:.88,spandrel);
+              float contact=1.-.30*spandrel*exp(-max(underSill,0.)*16.)*step(0.,underSill);
+              vec3 wallLight=daylight(n,wallSun)*streetShade;
+              vec3 dayColor=wallColor*wallLight*contact*(1.-blocks.y*.52)*(1.+blocks.z*.24);
+              if(vFamily>3.5){vec2 tie=(fract(metres/vec2(bayWidth*.5,3.2/3.))-.5)*vec2(bayWidth*.5,3.2/3.);dayColor*=1.-.45*(1.-smoothstep(.04,.04+px.y,length(tie)))*min(1.,.08/px.y);}
+              float sill=pane(part,vec2(opening.x-.025,opening.y-.035),vec2(opening.z+.025,opening.y),aa)*solid;
+              dayColor=mix(dayColor,wallColor*1.25*(daylight(n,visibility)*.5+daylight(vec3(0.,1.,0.),visibility)*.5)*streetShade,sill);
+
+              if(glass>.001){
+                // Follow the view into the reveal: it ends on a jamb, the sill,
+                // the lintel, or the glass at the back.
+                vec2 travel=-eye.xy/max(eye.z,.12)*recess/bayMetres;
+                vec2 wallAt=mix(opening.xy,opening.zw,step(vec2(0.),travel));
+                vec2 reach=max((wallAt-part)/(sign(travel)*max(abs(travel),vec2(1e-4))),vec2(0.));
+                float depth=min(1.,min(reach.x,reach.y));vec2 at=part+travel*depth;
+                float sunHere=visibility*facing*pane(at+sunSlope*recess*depth,opening.xy,opening.zw,aa*1.5);
+                vec3 revealNormal=reach.x<reach.y?-tangent*sign(travel.x):vec3(0.,-sign(travel.y),0.);
+                vec3 reveal=stone*(1.+blocks.x*.2)*daylight(revealNormal,sunHere)*mix(.85,.42,depth);
+
+                vec2 pv=clamp((at-opening.xy)/(opening.zw-opening.xy),0.,1.);
+                vec2 openMetres=(opening.zw-opening.xy)*bayMetres,pm=pv*openMetres;
+                float rail=vUseClass<.5?.5:.70,bar=.045;
+                vec2 border=min(pm,openMetres-pm);
+                float frameDistance=min(border.x,border.y);
+                if(openMetres.x>1.05)frameDistance=min(frameDistance,abs(pm.x-openMetres.x*.5)+bar*.4);
+                frameDistance=min(frameDistance,abs(pm.y-openMetres.y*rail)+bar*.4);
+                float framePixel=max(px.x,px.y);
+                float frame=(1.-smoothstep(bar,bar+framePixel,frameDistance))*min(1.,bar*2./framePixel);
+
+                // Each pane sits a fraction of a degree out of true, so a wall of
+                // glass breaks the sky up instead of mirroring it in one sheet.
+                vec2 sheet=vec2(step(.5,pv.x)*step(1.05,openMetres.x),step(rail,pv.y));
+                float sheetId=dot(sheet,vec2(3.,7.))+id;
+                vec2 tilt=vec2(hash(cell+sheetId),hash(cell+sheetId+31.))-.5;
+                vec3 mirror=reflect(-view,normalize(n+tangent*tilt.x*.055+vec3(0.,tilt.y*.045,0.)));
+                float upward=smoothstep(-.35,.55,mirror.y);
+                vec3 skyMirror=mix(fogColor*.34,mix(fogColor,uSkyLight*.42,.55),upward);
+                if(uExteriorReady>.5)skyMirror=mix(skyMirror,textureCube(uExterior,mirror).rgb,.72);
+                float schlick=pow(1.-clamp(dot(n,view),0.,1.),5.);
+                float mirrorAmount=mix(.17,.38,reflectivity)+.55*schlick;
+                vec3 glassLight=daylight(n,sunHere)*streetShade;
+                vec3 inside=glassTint*(.010+.018*pv.y)*glassLight+room*occupied*(.22+uNight*2.);
+                // Blinds and curtains are pale by day and stop at uneven heights.
+                float drawn=hash(cell+vec2(id,71.)),drop=.25+.65*hash(cell+vec2(23.,id));
+                float shade=step(.52,drawn)*smoothstep(drop-aa.y,drop+aa.y,pv.y);
+                float slat=.5+.5*cos(pm.y*41.);slat=mix(slat,.5,smoothstep(.02,.07,px.y));
+                vec3 fabric=mix(vec3(.15,.14,.12),vec3(.10,.115,.125),hash(cell+id+53.))*(.75+.4*slat);
+                inside=mix(inside,fabric*glassLight*.62,shade);
+                vec3 paneColor=inside*(1.-mirrorAmount)+skyMirror*glassTint*mirrorAmount*mix(1.,.80,dirt);
+                paneColor*=mix(1.,.80,exp(-(1.-pv.y)*openMetres.y*3.5));
+                paneColor=mix(paneColor,frameColor*glassLight,frame);
+                vec3 windowColor=mix(reveal,paneColor,smoothstep(.985,1.,depth));
+                // Far windows settle to their average instead of flickering.
+                float far=smoothstep(.22,.60,max(aa.x,aa.y));
+                windowColor=mix(windowColor,mix(paneColor,wallColor*wallLight*.5,.25),far);
+                dayColor=mix(dayColor,windowColor,glass);
+              }
+              vec3 roofColor=vec3(.10,.10,.095)*(.65+.7*noise(vWorldPosition.xz*.6+id))*daylight(n,visibility);
+              color=mix(mix(dayColor+localIrradiance*.32*wallColor,roofColor,roof),color,uNight);
+            }
             gl_FragColor=vec4(max(color,0.),1.);
             gl_FragColor.rgb=cityFogMix(gl_FragColor.rgb,vWorldPosition);
             #include <tonemapping_fragment>
@@ -383,32 +498,52 @@ vec3 cityFogMix(vec3 c,vec3 p){
       // reflection probe; seams and vertical runoff vary roughness as well as color.
       [structureMaterial,ribMaterial].forEach(function(mat){
         mat.onBeforeCompile=function(shader){
-          Object.assign(shader.uniforms,hologramUniforms,atmosUniforms,logoUniforms,stormUniforms);
-          shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vStructurePosition;varying vec3 vStructureNormal;varying float vMaterialFamily,vMaterialShade;\n#ifdef USE_INSTANCING\nattribute float aFamily,aShade;\n#endif');
+          Object.assign(shader.uniforms,hologramUniforms,atmosUniforms,logoUniforms,stormUniforms,{uSunDir:facadeUniforms.uSunDir,uSunLight:facadeUniforms.uSunLight,uSkyLight:facadeUniforms.uSkyLight,uNight:facadeUniforms.uNight});
+          shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vStructurePosition;varying vec3 vStructureNormal,vPartPosition,vPartSize,vPartNormal;varying float vMaterialFamily,vMaterialShade;\n#ifdef USE_INSTANCING\nattribute float aFamily,aShade;\n#endif');
           shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',[
-            '#include <begin_vertex>','vMaterialFamily=0.;vMaterialShade=1.;','vec4 structurePosition=vec4(transformed,1.);',
-            '#ifdef USE_INSTANCING','vMaterialFamily=aFamily;vMaterialShade=aShade;structurePosition=instanceMatrix*structurePosition;','#endif',
+            '#include <begin_vertex>','vMaterialFamily=0.;vMaterialShade=1.;vPartSize=vec3(1.);vPartNormal=normal;','vec4 structurePosition=vec4(transformed,1.);',
+            '#ifdef USE_INSTANCING','vMaterialFamily=aFamily;vMaterialShade=aShade;structurePosition=instanceMatrix*structurePosition;vPartSize=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));','#endif','vPartPosition=transformed*vPartSize;',
             'vStructurePosition=(modelMatrix*structurePosition).xyz*.25;', 'vec3 exteriorNormal=normal;', '#ifdef USE_INSTANCING', 'exteriorNormal=mat3(instanceMatrix)*(exteriorNormal/vec3(dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz),dot(instanceMatrix[1].xyz,instanceMatrix[1].xyz),dot(instanceMatrix[2].xyz,instanceMatrix[2].xyz)));', '#endif', 'vStructureNormal=normalize(mat3(modelMatrix)*exteriorNormal);'
           ].join('\n'));
-          shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vStructurePosition;varying vec3 vStructureNormal;varying float vMaterialFamily,vMaterialShade;\n'+noiseFunctions+'\n'+glowGLSL+'\n'+hologramGLSL+'\n'+practicalGLSL+'\n'+logoGLSL+'\n'+stormGLSL);
+          shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vStructurePosition;varying vec3 vStructureNormal,vPartPosition,vPartSize,vPartNormal;varying float vMaterialFamily,vMaterialShade;\n'+noiseFunctions+'\n'+daylightGLSL+'\n'+glowGLSL+'\n'+hologramGLSL+'\n'+practicalGLSL+'\n'+logoGLSL+'\n'+stormGLSL);
           shader.fragmentShader=shader.fragmentShader.replace('#include <fog_pars_fragment>','#include <fog_pars_fragment>\n'+cityFogGLSL);
           shader.fragmentShader=shader.fragmentShader.replace('#include <fog_fragment>','gl_FragColor.rgb=cityFogMix(gl_FragColor.rgb,vStructurePosition);');
           shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',[
-            '#include <color_fragment>','vec3 sp=vStructurePosition;',
-            'float weathering=fbm(sp.xz*1.2+vec2(sp.y*.035,sp.y*.024));',
+            '#include <color_fragment>','vec3 sp=vStructurePosition,baseTone=diffuseColor.rgb;',
+            'float weathering=uNight>0.?fbm(sp.xz*1.2+vec2(sp.y*.035,sp.y*.024)):.5;',
             'vec2 surface=abs(vStructureNormal.x)>.6?sp.zy:sp.xy;vec2 panel=fract(surface*vec2(.72,.3125));vec2 panelAA=max(fwidth(surface*vec2(.72,.3125)),vec2(.0001));float joint=(1.-smoothstep(.009,.024+panelAA.x,min(panel.x,1.-panel.x)))+(1.-smoothstep(.009,.024+panelAA.y,min(panel.y,1.-panel.y)));joint*=1.-smoothstep(.08,.4,max(panelAA.x,panelAA.y));',
             'float repair=step(.82,hash(floor(surface/vec2(2.8,4.4))));float wet=smoothstep(.34,.77,weathering);',
-            'diffuseColor.rgb*= (.52+weathering*.48-joint*.15)*mix(1.,1.27,repair)*mix(1.,.66,wet);'
+            'diffuseColor.rgb*= (.52+weathering*.48-joint*.15)*mix(1.,1.27,repair)*mix(1.,.66,wet);',
+            // By day each member is measured from its own edges: cast panels that
+            // fit it, a worn arris, tie holes on concrete and rain streaks.
+            `if(uNight<.999){
+              vec3 facet=abs(vPartNormal);vec2 q=facet.x>.6?vPartPosition.zy:facet.y>.6?vPartPosition.xz:vPartPosition.xy;
+              vec2 extent=facet.x>.6?vPartSize.zy:facet.y>.6?vPartSize.xz:vPartSize.xy;
+              vec2 px=max(fwidth(q),vec2(.0005)),p=q+extent*.5;float id=floor(vMaterialFamily+.5)*13.;
+              vec2 target=vMaterialFamily<.5?vec2(1.5,3.2):vMaterialFamily<1.5?vec2(2.6,1.6):vMaterialFamily<2.5?vec2(1.2,1.6):vMaterialFamily<3.5?vec2(2.,1.6):vec2(2.4,1.07);
+              vec2 size=extent/max(vec2(1.),floor(extent/target+.5));
+              vec3 blocks=masonry(p,size,0.,.03,px,id);
+              float near=1.-smoothstep(.12,.7,max(px.x,px.y));
+              float mottled=mix(.5,noise(q*1.6+id+sp.z*.3)*.65+noise(q*5.1+id)*.35,near);
+              float across=dot(sp.xz,vec2(1.,.83));
+              float streaks=fbm(vec2(across*1.5+id,sp.y*.06));
+              vec3 tone=baseTone*(1.+blocks.x*.20)*(.74+.5*mottled)*mix(1.,.68,smoothstep(.45,.78,streaks)*(1.-facet.y*.7));
+              tone*=(1.-blocks.y*.40)*(1.+blocks.z*.16);
+              vec2 rim=max(extent*.5-abs(q),vec2(0.));float edge=min(rim.x,rim.y),pixel=max(px.x,px.y);
+              tone*=1.+.42*(1.-smoothstep(.05,.05+pixel,edge))*min(1.,.10/pixel);
+              if(vMaterialFamily>3.5){vec2 tie=(fract(p/size*vec2(2.,1.))-.5)*size*vec2(.5,1.);tone*=1.-.45*(1.-smoothstep(.05,.05+pixel,length(tie)))*min(1.,.10/pixel);}
+              diffuseColor.rgb=mix(tone*mix(.66,1.,smoothstep(-95.,5.,sp.y)),diffuseColor.rgb,uNight);wet*=uNight;
+            }`
           ].join('\n'));
-          shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vMaterialFamily<.5?.27:vMaterialFamily<1.5?.76:vMaterialFamily<2.5?.38:vMaterialFamily<3.5?.43:.66;roughnessFactor=clamp(roughnessFactor+repair*.12-wet*.23,.13,.86);');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=vMaterialFamily<.5?.27:vMaterialFamily<1.5?.76:vMaterialFamily<2.5?.38:vMaterialFamily<3.5?.43:.66;roughnessFactor=clamp(roughnessFactor+repair*.12-wet*.23,.13,.86);roughnessFactor=mix(max(roughnessFactor,.52),roughnessFactor,uNight);');
           shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
             float microHeight=(noise(vStructurePosition.xy*11.7)+noise(vStructurePosition.zy*10.3))*.0015;
             vec3 dxView=dFdx(-vViewPosition),dyView=dFdy(-vViewPosition);
             vec3 gradX=cross(dyView,normal),gradY=cross(normal,dxView);float area=dot(dxView,gradX);
             normal=normalize(abs(area)*normal-sign(area)*(dFdx(microHeight)*gradX+dFdy(microHeight)*gradY));`);
-          shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=vMaterialFamily<.5?.65:vMaterialFamily<1.5?.025:vMaterialFamily<2.5?.78:vMaterialFamily<3.5?.10:.38;');
-          shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse*=(.12+.88*vMaterialShade)*.32;reflectedLight.directSpecular*=(.25+.75*vMaterialShade)*.6;reflectedLight.indirectDiffuse*=(.35+.65*vMaterialShade)*.55;');
-          shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.48,.55,.68)*stormLight(vStructurePosition,normalize(vStructureNormal));totalEmissiveRadiance+=(hologramSpill(vStructurePosition,normalize(vStructureNormal))*1.3+logoSpill(vStructurePosition,normalize(vStructureNormal))*2.2+practicalSpill(vStructurePosition,normalize(vStructureNormal))*2.4)*diffuseColor.rgb*.8;totalEmissiveRadiance+=diffuseColor.rgb*((.004+.08*max(dot(normalize(vStructureNormal),normalize(vec3(-.6,.75,.4))),0.))*vMaterialShade+streetGlowColor(sp)*streetGlow(sp.y)*(.16+.14*max(-vStructureNormal.y,0.)));');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=vMaterialFamily<.5?.65:vMaterialFamily<1.5?.025:vMaterialFamily<2.5?.78:vMaterialFamily<3.5?.10:.38;metalnessFactor*=mix(.25,1.,uNight);');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_end>','#include <lights_fragment_end>\nreflectedLight.directDiffuse*=(.12+.88*vMaterialShade)*.32;reflectedLight.directSpecular*=(.25+.75*vMaterialShade)*.6;reflectedLight.indirectDiffuse*=(.35+.65*vMaterialShade)*.55;reflectedLight.directDiffuse*=uNight;reflectedLight.directSpecular*=mix(.5,1.,uNight);reflectedLight.indirectDiffuse*=mix(.35,1.,uNight);');
+          shader.fragmentShader=shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=diffuseColor.rgb*vec3(.48,.55,.68)*stormLight(vStructurePosition,normalize(vStructureNormal));totalEmissiveRadiance+=(hologramSpill(vStructurePosition,normalize(vStructureNormal))*1.3+logoSpill(vStructurePosition,normalize(vStructureNormal))*2.2+practicalSpill(vStructurePosition,normalize(vStructureNormal))*2.4)*diffuseColor.rgb*.8;totalEmissiveRadiance+=diffuseColor.rgb*((.004+.08*max(dot(normalize(vStructureNormal),normalize(vec3(-.6,.75,.4))),0.))*vMaterialShade+streetGlowColor(sp)*streetGlow(sp.y)*(.16+.14*max(-vStructureNormal.y,0.)));if(uNight<.999)totalEmissiveRadiance+=diffuseColor.rgb*daylight(normalize(vStructureNormal),.15+.85*vMaterialShade)*(1.-uNight);');
         };
       });
       instances(ribs,ribMaterial,'Wet anodized structural piers',null,true);
@@ -584,21 +719,27 @@ if(exteriorPMREM)exteriorPMREM.dispose();exteriorPMREM=next;
         setAtmosphere:function(enabled){atmosphereEnabled=!!enabled;group.children.forEach(function(o){if(/^(Rain-softened atmosphere|Practical-light scattering|Rooftop searchlight shaft|Hologram projector column)/i.test(o.name))o.visible=enabled;});},
         loadLighting: loadLighting,
         getStats: function(){return {lightning:lightning?lightning.getStats():null,architecture:architectureStats,shadows:cityShadows.stats,towerVolumes:towers.length,facadeFins:ribs.length,architecturalDetails:structure.length,windowReveals:reveals.length,parallaxInteriors:true,billboards:cityLighting?cityLighting.getStats().mediaPanels:0,localLightProxies:cityLighting?cityLighting.getStats().localLightProxies:0,companyMarks:corporate?corporate.getStats().identities:0,orbitalRings:0,signage:signage?signage.getStats():null,corporate:corporate?corporate.getStats():null,obstructionLights:beacons.length,lightShafts:searchlights.length+1,whale:whale?whale.getStats():null,...traffic?traffic.getStats():null};},
-        update: function (elapsedSeconds,motionEnabled) { if(lightning)lightning.update(elapsedSeconds,!day&&atmosphereEnabled&&(motionEnabled===undefined?!options.reducedMotion:motionEnabled));updateWhale(elapsedSeconds);if(cityLighting)cityLighting.update(elapsedSeconds);skyUniforms.uTime.value=elapsedSeconds;hazeMaterial.uniforms.uTime.value=elapsedSeconds;localMistMaterial.uniforms.uTime.value=elapsedSeconds;animateCars(elapsedSeconds);beaconMaterial.uniforms.uTime.value=elapsedSeconds;updateBeams(elapsedSeconds);if(signage)signage.update(elapsedSeconds);if(corporate)corporate.update(elapsedSeconds); },
-        setMood: function (name) {
-          var mood=colors[name]||colors.night,night=name==='night';day=!!mood.day;
+        update: function (elapsedSeconds,motionEnabled) { if(lightning)lightning.update(elapsedSeconds,storm&&atmosphereEnabled&&(motionEnabled===undefined?!options.reducedMotion:motionEnabled));updateWhale(elapsedSeconds);if(cityLighting)cityLighting.update(elapsedSeconds);skyUniforms.uTime.value=elapsedSeconds;hazeMaterial.uniforms.uTime.value=elapsedSeconds;localMistMaterial.uniforms.uTime.value=elapsedSeconds;animateCars(elapsedSeconds);beaconMaterial.uniforms.uTime.value=elapsedSeconds;updateBeams(elapsedSeconds);if(signage)signage.update(elapsedSeconds);if(corporate)corporate.update(elapsedSeconds); },
+        // sky: { from, to, mix } between two frames, plus the weather (penthouse-time.js).
+        setSky: function (sky) {
+          var a=frames[sky.from],b=frames[sky.to],t=sky.mix,overcast=Math.max(0,sky.cover),clear=Math.max(0,-sky.cover);
+          function number(key){return a[key]+(b[key]-a[key])*t;}
+          function color(key){return linear(a[key]).lerp(linear(b[key]),t);}
+          // Cloud drains the colour from the sky; heavy rain and snow also dim or whiten it.
+          function weathered(key){var c=color(key),l=(c.r*.3+c.g*.59+c.b*.11)*(1-.55*sky.rain-.12*sky.snow);return c.lerp(new THREE.Color(l*.95,l,l*1.06),(1-night)*Math.min(1,overcast*.85+sky.fog*.4));}
+          var night=number('night'),sunlit=1-(1-night)*Math.max(overcast*.93,sky.fog*.7);
+          day=night<.5;storm=sky.storm>.5;
           if(whale)whale.setDay(day);localMist.visible=!day;emitter.visible=!day;
-          skyUniforms.uClouds.value=mood.clouds||0;skyUniforms.uSunGain.value=mood.sunGain||0;atmosUniforms.uStreet.value=day?0:1;
-          facadeUniforms.uSunDir.value.fromArray(day?mood.sun:[-.6,.75,.4]).normalize();facadeUniforms.uSunLight.value.setRGB(1,1,1);facadeUniforms.uSkyLight.value.setRGB(0,0,0);
-          if(day){
-            skyUniforms.uSun.value.copy(facadeUniforms.uSunDir.value);setLinear(skyUniforms.uSunColor.value,mood.sunColor);setLinear(skyUniforms.uCloud.value,mood.cloud);
-            facadeUniforms.uSunLight.value.copy(linear(mood.light)).multiplyScalar(mood.key);facadeUniforms.uSkyLight.value.copy(linear(mood.sky)).multiplyScalar(mood.skyGain);
-          }
-          setLinear(skyUniforms.uTop.value,mood.top);setLinear(skyUniforms.uHorizon.value,mood.horizon);setLinear(skyUniforms.uBottom.value,mood.bottom);
-          setLinear(facadeUniforms.uBuilding.value,mood.building);setLinear(facadeUniforms.uWindow.value,mood.window);setLinear(facadeUniforms.uCool.value,mood.cool);facadeUniforms.uNight.value=night?1:0;
-          setLinear(structureMaterial.color,night?'#b0b7bc':'#d0c5b2');setLinear(ribMaterial.color,night?'#a1adb6':'#c4c5bd');
-          setLinear(hazeMaterial.uniforms.uHazeColor.value,mood.haze||(night?'#365265':'#697976'));hazeMaterial.uniforms.uDensity.value=mood.density||(night?1.12:.78);
-          atmosUniforms.uGlowStrength.value=night?.08:.03;skyUniforms.uPollution.value=day?0:night?1:.35;if(signage)signage.setMood(name);if(corporate)corporate.setMood(name);
+          skyUniforms.uTop.value.copy(weathered('top')).lerp(weathered('horizon'),.85*sky.fog*(1-night));skyUniforms.uHorizon.value.copy(weathered('horizon'));skyUniforms.uBottom.value.copy(weathered('bottom'));
+          skyUniforms.uCloud.value.copy(weathered('cloud')).multiplyScalar(1-.45*overcast);skyUniforms.uClouds.value=number('clouds')*(1-sky.fog);skyUniforms.uCover.value=sky.cover;
+          skyUniforms.uSunColor.value.copy(color('sunColor'));skyUniforms.uSunGain.value=number('sunGain')*sunlit;
+          skyUniforms.uStars.value=clear*Math.max(0,night*2-1);skyUniforms.uPollution.value=night*(1-.5*clear);
+          var sun=facadeUniforms.uSunDir.value;sun.fromArray(a.sun).normalize().lerp(new THREE.Vector3().fromArray(b.sun).normalize(),t).normalize();skyUniforms.uSun.value.copy(sun);
+          facadeUniforms.uSunLight.value.copy(color('light')).multiplyScalar(number('key')*sunlit);
+          facadeUniforms.uSkyLight.value.copy(weathered('sky')).multiplyScalar(number('skyGain')*(1+.25*overcast));facadeUniforms.uNight.value=night;
+          structureMaterial.color.copy(color('structure'));ribMaterial.color.copy(color('rib'));
+          atmosUniforms.uStreet.value=night;atmosUniforms.uGlowStrength.value=.03+.05*night;
+          hazeMaterial.uniforms.uHazeColor.value.copy(weathered('haze'));hazeMaterial.uniforms.uDensity.value=number('density')*(1-.45*clear+.5*overcast*(1-night)+1.1*sky.fog+.5*sky.snow);
         },
         dispose: function () { if(lightning)lightning.dispose();if(corporate)corporate.dispose();if(signage)signage.dispose();if(whale)whale.dispose();if(cityLighting)cityLighting.dispose();if(exteriorTarget)exteriorTarget.dispose();if(exteriorPMREM)exteriorPMREM.dispose();if(traffic)traffic.dispose();geometries.forEach(function(g){g.dispose();});materials.forEach(function(m){m.dispose();});textures.forEach(function(t){t.dispose();});group.clear(); }
       };

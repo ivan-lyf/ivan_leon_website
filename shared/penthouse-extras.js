@@ -125,13 +125,13 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
     const glassMeshes = [];
     ctx.roomModel.traverse(o => { if (o.isMesh && o.name.startsWith('GLASS_')) glassMeshes.push(o); });
     let wiping = null, wipeIdle = 999, fogBase = .55, fogGoal = fogBase;
-    // Cold rain or a cool morning mists the panes; at noon they are clear until
-    // someone breathes on them.
-    function setMood(name) {
-      sheen.value = name === 'noon' ? .3 : 1;
-      fogBase = name === 'noon' ? 0 : name === 'morning' ? .1 : .55; if (!state.wipe) fogGoal = fogBase;
-      if (name === 'night') fogUniforms.uFogColor.value.set(.16, .19, .21); else fogUniforms.uFogColor.value.set(.72, .74, .74);
-      audio?.setRain(name === 'night');
+    // Rain, snow or a cool morning mists the panes; on a dry noon they are clear
+    // until someone breathes on them.
+    function setSky({ night, noon, rain, snow, fog }) {
+      sheen.value = 1 - .7 * noon;
+      fogBase = Math.max(.1 * (1 - noon), .55 * rain, .4 * snow, .3 * fog); if (!state.wipe) fogGoal = fogBase;
+      fogUniforms.uFogColor.value.set(.72, .74, .74).lerp(new T.Vector3(.16, .19, .21), night);
+      audio?.setRain(rain);
     }
     function setWipe(on) {
       state.wipe = !!on;
@@ -467,7 +467,7 @@ float fogNoise(vec2 p){ vec2 i = floor(p), q = fract(p); q = q*q*(3.-2.*q);
       clearTimeout(waitTimer); clearTimeout(pauseTimer); closeDeck(); controller?.destroy?.(); deck.remove();
       scene.remove(group); disposables.forEach(d => d.dispose?.());
     }
-    return { group, pick, onKey, update, dispose, setMood, isWiping: () => state.wipe, isDeckOpen: () => state.deck, isBusy: () => !!(state.deck || state.wipe || state.focus), stats: () => ({ tracks: tracks.length, focus: state.focus?.kind || null }) };
+    return { group, pick, onKey, update, dispose, setSky, isWiping: () => state.wipe, isDeckOpen: () => state.deck, isBusy: () => !!(state.deck || state.wipe || state.focus), stats: () => ({ tracks: tracks.length, focus: state.focus?.kind || null }) };
   }
 
   window.PenthouseExtras = { patchGlass, attach, wallCoord };

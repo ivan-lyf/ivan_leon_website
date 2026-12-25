@@ -22,7 +22,7 @@
       minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: true, stencilBuffer: false });
     target.texture.encoding = T.LinearEncoding;
     const weather = window.PenthouseWeather.create(T, { quality: { captureScale: 1, captureMaxWidth: width } });
-    weather.resize(width, height); weather.setMood('night');
+    weather.resize(width, height); weather.setSky({ night: 1, rain: 1, snow: 0 });
     const panes = weather.group.children.filter(n => n.name.startsWith('Rain beads'));
     // Isolate the real wet-glass materials. Exterior rain is covered by the
     // production scene; otherwise its motion would defeat the frozen control.

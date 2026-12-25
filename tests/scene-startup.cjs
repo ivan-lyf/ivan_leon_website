@@ -28,7 +28,7 @@ function fixture({ hidden = false, inComputer = false, lite = false, fallback = 
     updateComputerHint() {}, monitorFrame() {}, coach: { show() {} }, hintAllowed: false,
     workstation: { update: () => runStage('workstation') }, extras: null,
     city: { update: () => runStage('city'), getLightningIntensity: () => 0, getHologramLight: () => null },
-    updateStormLighting: () => runStage('storm'),
+    followSky() {}, updateStormLighting: () => runStage('storm'),
     weather: { setHologramLight: () => runStage('hologram'), update: () => runStage('weather'), capture: () => runStage('capture') },
     refreshRoomProbe() { runStage('probe'); context.probeDirty = false; },
     composer: { render: () => runStage('render') }, renderer: { render: () => runStage('render') },
